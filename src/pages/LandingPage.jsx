@@ -350,14 +350,14 @@ export default function LandingPage() {
               جاهز لتجربة صيانة منزلية بدون أي عناء؟
             </h2>
             <p className="text-sm sm:text-base text-blue-100 max-w-xl mx-auto mb-7">
-              احجز فنيك المحترف الآن خلال دقيقة واحدة، وتمتع بمنزل مريح وصيانة تدوم بضمان فيكسلي الذهبي.
+              احجز فنيّك المحترف الآن خلال دقيقة واحدة، وتمتع بمنزل مريح وصيانة تدوم بضمان فيكسلي الذهبي.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link
                 to="/booking"
                 className="inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-extrabold px-7 py-3.5 rounded-xl shadow-lg shadow-accent/30 transition"
               >
-                <span>احجز فنيك الآن</span>
+                <span>احجز فنيّك الآن</span>
                 <ArrowLeft className="w-4 h-4" />
               </Link>
               <a
