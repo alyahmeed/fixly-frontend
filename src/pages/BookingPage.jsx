@@ -7,6 +7,7 @@ import {
   CreditCard,
   Edit3,
   FileText,
+  Loader2,
   MapPin,
   Phone,
   ShieldCheck,
@@ -19,6 +20,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { CITIES } from '../data/categories';
 import { useFixly } from '../context/FixlyContext';
+import { bookingsApi } from '../services/bookingsApi';
 
 const DATE_OPTIONS = [
   { id: 'd1', top: 'اليوم', date: '24 أكتوبر', day: 'الخميس' },
@@ -36,21 +38,21 @@ const TIME_SLOTS = [
 
 export default function BookingPage() {
   const navigate = useNavigate();
-  const { cart, promo, subtotal, discount, total, createBooking, clearCart } = useFixly();
+  const { cart, promo, subtotal, discount, total, user, clearCart } = useFixly();
 
   const [selectedDate, setSelectedDate] = useState(DATE_OPTIONS[0]);
   const [selectedTime, setSelectedTime] = useState(TIME_SLOTS[1]);
   const [cityId, setCityId] = useState(CITIES[0].id);
   const [district, setDistrict] = useState(CITIES[0].districts[0]);
-  const [street, setStreet] = useState('شارع التسعين الجنوبي، بجوار مجمع البنوك');
-  const [building, setBuilding] = useState('عمارة 14B - الطابق الرابع');
-  const [apartment, setApartment] = useState('شقة رقم 402');
+  const [street, setStreet] = useState('');
+  const [building, setBuilding] = useState('');
+  const [apartment, setApartment] = useState('');
   const [landmark, setLandmark] = useState('');
-  const [customerName, setCustomerName] = useState('م. أحمد الشربيني');
-  const [customerPhone, setCustomerPhone] = useState('01012345678');
+  const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [notes, setNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const selectedCity = useMemo(
     () => CITIES.find((c) => c.id === cityId) || CITIES[0],
@@ -68,43 +70,35 @@ export default function BookingPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (cart.length === 0 || submitting) return;
+    setError('');
     setSubmitting(true);
 
-    const primaryCategory = cart[0]?.service?.category || 'ac';
-    const title = cart.map((i) => i.service.title).join(' + ');
+    try {
+      const fullAddress = `${selectedCity.name} - ${district}، ${street}، ${building}${
+        apartment ? `، ${apartment}` : ''
+      }${landmark ? ` (${landmark})` : ''}`;
 
-    const created = await createBooking({
-      category: primaryCategory,
-      categoryName: cart[0]?.service?.subLabel || 'صيانة منزلية',
-      title,
-      items: cart.map((i) => ({
-        serviceId: i.service.id,
-        title: i.service.title,
-        quantity: i.quantity,
-        unitPrice: i.service.price,
-      })),
-      subtotal,
-      discount,
-      promoCode: promo?.code || null,
-      total,
-      dateLabel: `${selectedDate.date} 2026 - ${selectedTime.label}`,
-      visitDate: selectedDate.date,
-      timeSlot: `${selectedTime.label} (${selectedTime.range})`,
-      customerName,
-      customerPhone,
-      city: selectedCity.name,
-      district,
-      address: `${street}، ${building}، ${apartment}${landmark ? ` (${landmark})` : ''}`,
-      notes,
-      paymentMethod,
-      paymentLabel:
-        paymentMethod === 'cash'
-          ? 'نقداً بعد إتمام الخدمة'
-          : 'بطاقة دفع إلكترونية / ميزة',
-    });
+      const booking = await bookingsApi.createBooking({
+        services: cart.map((i) => ({
+          serviceId: i.service.id,
+          quantity: i.quantity,
+        })),
+        date: `${selectedDate.date} (${selectedDate.day})`,
+        timeSlot: `${selectedTime.label} (${selectedTime.range})`,
+        address: fullAddress,
+        phone: customerPhone.trim(),
+        note: notes.trim(),
+        paymentMethod,
+        promoCode: promo?.code || undefined,
+      });
 
-    clearCart();
-    navigate(`/confirmation/${created.id}`);
+      clearCart();
+      navigate(`/confirmation/${booking.orderNumber || booking._id}`);
+    } catch (err) {
+      setError(err.message || 'تعذر تأكيد الحجز، يرجى المحاولة مرة أخرى');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -112,7 +106,6 @@ export default function BookingPage() {
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Top 3-Step Indicator */}
         <div className="bg-white border border-slate-100 rounded-2xl p-4 mb-6">
           <div className="grid grid-cols-3 gap-3 items-center max-w-3xl mx-auto">
             <Link to="/services/ac" className="flex items-center gap-2.5 text-slate-500 hover:text-primary">
@@ -163,9 +156,13 @@ export default function BookingPage() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Main Form */}
             <div className="lg:col-span-8 space-y-5">
-              {/* Highlight Strip */}
+              {error && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-2xl">
+                  {error}
+                </div>
+              )}
+
               <div className="bg-white border border-slate-100 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
@@ -179,7 +176,7 @@ export default function BookingPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500">
-                      فريق فيكسلي جاهز لمعاينة وإصلاح الأعطال في نفس اليوم بأعلى مقاييس الجودة.
+                      يتم تأكيد السعر النهائي من الخادم مباشرة لضمان الشفافية الكاملة.
                     </p>
                   </div>
                 </div>
@@ -219,19 +216,11 @@ export default function BookingPage() {
                               : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-primary/40'
                           }`}
                         >
-                          <span
-                            className={`block text-[11px] font-semibold ${
-                              active ? 'text-blue-100' : 'text-slate-400'
-                            }`}
-                          >
+                          <span className={`block text-[11px] font-semibold ${active ? 'text-blue-100' : 'text-slate-400'}`}>
                             {d.top}
                           </span>
                           <span className="block text-sm font-black mt-0.5 tabular-nums">{d.date}</span>
-                          <span
-                            className={`block text-[11px] mt-0.5 ${
-                              active ? 'text-blue-100' : 'text-slate-500'
-                            }`}
-                          >
+                          <span className={`block text-[11px] mt-0.5 ${active ? 'text-blue-100' : 'text-slate-500'}`}>
                             {d.day}
                           </span>
                         </button>
@@ -335,6 +324,7 @@ export default function BookingPage() {
                     required
                     value={street}
                     onChange={(e) => setStreet(e.target.value)}
+                    placeholder="مثال: شارع التسعين الجنوبي، بجوار مجمع البنوك"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-primary"
                   />
                 </div>
@@ -349,6 +339,7 @@ export default function BookingPage() {
                       required
                       value={building}
                       onChange={(e) => setBuilding(e.target.value)}
+                      placeholder="مثال: عمارة 14B - الطابق الرابع"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-primary"
                     />
                   </div>
@@ -360,6 +351,7 @@ export default function BookingPage() {
                       type="text"
                       value={apartment}
                       onChange={(e) => setApartment(e.target.value)}
+                      placeholder="مثال: شقة 402"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-primary"
                     />
                   </div>
@@ -373,7 +365,7 @@ export default function BookingPage() {
                     type="text"
                     value={landmark}
                     onChange={(e) => setLandmark(e.target.value)}
-                    placeholder="مثال: مدخل خاص من الجهة الخلفية، أمام مسجد الرحمة مباشرة"
+                    placeholder="مثال: مدخل خاص من الجهة الخلفية"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-primary"
                   />
                 </div>
@@ -386,42 +378,28 @@ export default function BookingPage() {
                   <div>
                     <h2 className="text-base font-extrabold text-slate-900">3. بيانات التواصل</h2>
                     <p className="text-xs text-slate-400">
-                      سنرسل لك تفاصيل الفني ورابط التتبع اللحظي عبر رسائل WhatsApp و SMS
+                      مرتبطة بحسابك المسجل ({user?.name})
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      الاسم بالكامل *
-                    </label>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    رقم الهاتف المحمول للتواصل عند الوصول *
+                  </label>
+                  <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/50 overflow-hidden">
                     <input
-                      type="text"
+                      type="tel"
                       required
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-primary"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="01012345678"
+                      className="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-slate-800 tabular-nums focus:outline-none"
+                      dir="ltr"
                     />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      رقم الهاتف المحمول (مع واتساب) *
-                    </label>
-                    <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/50 overflow-hidden">
-                      <input
-                        type="tel"
-                        required
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        className="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-slate-800 tabular-nums focus:outline-none"
-                        dir="ltr"
-                      />
-                      <span className="px-3 py-2.5 bg-slate-100 text-xs font-bold text-slate-600 border-r border-slate-200" dir="ltr">
-                        +20
-                      </span>
-                    </div>
+                    <span className="px-3 py-2.5 bg-slate-100 text-xs font-bold text-slate-600 border-r border-slate-200" dir="ltr">
+                      +20
+                    </span>
                   </div>
                 </div>
               </section>
@@ -448,7 +426,7 @@ export default function BookingPage() {
                   maxLength={300}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="مثال: التكييف في غرفة المعيشة يخرج هواء غير بارد مع صوت أزيز عند بدء التشغيل..."
+                  placeholder="مثال: التكييف في غرفة المعيشة يخرج هواء غير بارد..."
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-primary"
                 />
                 <p className="text-[11px] text-slate-400 text-left tabular-nums">
@@ -463,7 +441,7 @@ export default function BookingPage() {
                   <div>
                     <h2 className="text-base font-extrabold text-slate-900">5. طريقة الدفع المفضلة</h2>
                     <p className="text-xs text-slate-400">
-                      لن يتم خصم أو طلب أي مبالغ إلا بعد اكتمال الخدمة والاطمئنان لرضاك بنسبة 100%
+                      لن يتم طلب أي مبالغ إلا بعد اكتمال الخدمة ورضاك التام
                     </p>
                   </div>
                 </div>
@@ -485,7 +463,7 @@ export default function BookingPage() {
                       <Wallet className="w-5 h-5 text-primary" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      ادفع للفني نقداً أو عبر محافظ الهاتف (فودافون كاش / إنستاباي) بعد استلام الجهاز وتجربته بالكامل.
+                      ادفع للفني نقداً أو عبر محافظ الهاتف بعد استلام الجهاز وتجربته بالكامل.
                     </p>
                   </button>
 
@@ -505,7 +483,7 @@ export default function BookingPage() {
                       <CreditCard className="w-5 h-5 text-accent" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      فيزا، ماستركارد، أو بطاقات ميزة الوطنية. يتم تعليق المبلغ فقط دون سحبه حتى توقيعك على انتهاء العمل.
+                      فيزا، ماستركارد، أو بطاقات ميزة الوطنية بعد توقيعك على انتهاء العمل.
                     </p>
                   </button>
                 </div>
@@ -575,7 +553,7 @@ export default function BookingPage() {
                   )}
                   <div className="flex items-baseline justify-between pt-3 border-t border-slate-100">
                     <div>
-                      <span className="text-sm font-extrabold text-slate-900">الإجمالي النهائي المستحق</span>
+                      <span className="text-sm font-extrabold text-slate-900">الإجمالي النهائي</span>
                       <span className="block text-[11px] text-slate-400">شامل الضريبة وضمان 30 يوم</span>
                     </div>
                     <span className="text-2xl font-black text-primary tabular-nums">{total} ج.م</span>
@@ -585,26 +563,20 @@ export default function BookingPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-primary/25 transition"
+                  className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-primary/25 transition"
                 >
-                  <span>{submitting ? 'جاري تأكيد الحجز...' : 'تأكيد الحجز النهائي'}</span>
-                  <ArrowLeft className="w-4 h-4" />
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جاري تأكيد الحجز...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>تأكيد الحجز النهائي</span>
+                      <ArrowLeft className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
-                <p className="text-[11px] text-slate-400 text-center">
-                  لا تدفع شيئاً الآن - الدفع بعد تقديم الخدمة ورضاك التام
-                </p>
-              </div>
-
-              <div className="bg-white border border-slate-100 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                  <ShieldCheck className="w-5 h-5 text-accent" />
-                  <span>ضمان فيكسلي الذهبي</span>
-                </div>
-                <ul className="space-y-1.5 text-xs text-slate-500">
-                  <li>• ضمان شامل لمدة 30 يوماً على الصيانة وقطع الغيار</li>
-                  <li>• فنيون معتمدون ومفحوصون أمنياً بالكامل</li>
-                  <li>• إلغاء مجاني بدون أي غرامات حتى ساعتين قبل الموعد</li>
-                </ul>
               </div>
 
               <div className="bg-white border border-slate-100 rounded-2xl p-4 flex items-center justify-between">

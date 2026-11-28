@@ -1,16 +1,13 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
-  Bell,
   CheckCircle2,
   ClipboardList,
   Clock,
+  Loader2,
   LogOut,
   MapPin,
-  Plus,
   Search,
-  Settings,
   Star,
   UserCheck,
   Users,
@@ -20,52 +17,98 @@ import {
 } from 'lucide-react';
 import StatsCard from '../components/StatsCard';
 import { useFixly } from '../context/FixlyContext';
+import { adminApi } from '../services/adminApi';
 
 const STATUS_META = {
-  received: { label: 'جديد', cls: 'bg-amber-50 text-amber-700' },
-  confirmed: { label: 'تم التأكيد', cls: 'bg-primary-subtle text-primary' },
+  pending: { label: 'جديد', cls: 'bg-amber-50 text-amber-700' },
+  assigned: { label: 'تم التعيين', cls: 'bg-primary-subtle text-primary' },
   on_the_way: { label: 'في الطريق', cls: 'bg-blue-50 text-blue-700' },
   in_progress: { label: 'قيد التنفيذ', cls: 'bg-accent-soft text-accent-hover' },
   completed: { label: 'مكتمل', cls: 'bg-emerald-50 text-emerald-700' },
+  cancelled: { label: 'ملغى', cls: 'bg-rose-50 text-rose-700' },
 };
 
 export default function AdminOrdersPage() {
-  const { bookings, technicians, assignTechnician, advanceOrderStatus } = useFixly();
+  const { user, logout } = useFixly();
+  const navigate = useNavigate();
+
+  const [tab, setTab] = useState('orders');
+  const [bookings, setBookings] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [technicians, setTechnicians] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [modalOrder, setModalOrder] = useState(null);
-  const [selectedTechId, setSelectedTechId] = useState(technicians[0]?.id || 'tech-904');
-  const [adminNotes, setAdminNotes] = useState('');
-  const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
-  const [notifySms, setNotifySms] = useState(true);
+  const [selectedTechId, setSelectedTechId] = useState('');
+  const [assigning, setAssigning] = useState(false);
 
-  const filteredOrders = useMemo(() => {
-    return bookings.filter((b) => {
-      const matchesStatus = statusFilter === 'all' || b.status === statusFilter;
-      const q = searchQuery.trim().toLowerCase();
-      const matchesQuery =
-        !q ||
-        b.id.toLowerCase().includes(q) ||
-        b.customerName.toLowerCase().includes(q) ||
-        b.customerPhone.includes(q) ||
-        b.title.toLowerCase().includes(q);
-      return matchesStatus && matchesQuery;
-    });
-  }, [bookings, statusFilter, searchQuery]);
+  const loadData = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [ordersData, statsData, allUsers] = await Promise.all([
+        adminApi.getBookings({ status: statusFilter, q: searchQuery }),
+        adminApi.getStats(),
+        adminApi.getUsers(),
+      ]);
+      setBookings(ordersData);
+      setStats(statsData);
+      setUsers(allUsers);
+      setTechnicians(allUsers.filter((u) => u.role === 'technician' && u.isActive));
+    } catch (err) {
+      setError(err.message || 'تعذر تحميل بيانات لوحة الإدارة');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const pendingCount = bookings.filter((b) => b.status === 'received').length;
-  const totalRevenue = bookings.reduce((s, b) => s + b.total, 0);
+  useEffect(() => {
+    loadData();
+  }, [statusFilter]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    loadData();
+  };
 
   const openAssignModal = (order) => {
     setModalOrder(order);
-    setSelectedTechId(order.technicianId || technicians[0]?.id || 'tech-904');
-    setAdminNotes(order.adminNotes || '');
+    setSelectedTechId(order.technician?._id || technicians[0]?._id || '');
   };
 
   const handleConfirmAssign = async () => {
     if (!modalOrder || !selectedTechId) return;
-    await assignTechnician(modalOrder.id, selectedTechId, adminNotes);
-    setModalOrder(null);
+    setAssigning(true);
+    setError('');
+    try {
+      const updated = await adminApi.assignTechnician(modalOrder._id, selectedTechId);
+      setBookings((prev) => prev.map((b) => (b._id === updated._id ? updated : b)));
+      setModalOrder(null);
+      const freshStats = await adminApi.getStats();
+      setStats(freshStats);
+    } catch (err) {
+      setError(err.message || 'تعذر تعيين الفني');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleToggleUser = async (targetUser) => {
+    try {
+      const updated = await adminApi.toggleUserStatus(targetUser._id, !targetUser.isActive);
+      setUsers((prev) => prev.map((u) => (u._id === updated._id ? updated : u)));
+      setTechnicians((prev) =>
+        users
+          .map((u) => (u._id === updated._id ? updated : u))
+          .filter((u) => u.role === 'technician' && u.isActive)
+      );
+    } catch (err) {
+      setError(err.message || 'تعذر تحديث حالة المستخدم');
+    }
   };
 
   return (
@@ -80,256 +123,284 @@ export default function AdminOrdersPage() {
               </div>
               <div>
                 <p className="text-base font-black text-slate-900">فيكسلي</p>
-                <p className="text-[11px] text-slate-400">منظومة الصيانة الفورية</p>
+                <p className="text-[11px] text-slate-400">لوحة الإدارة</p>
               </div>
             </Link>
             <span className="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent-hover text-[11px] font-bold">
-              لوحة التحكم
+              Admin
             </span>
           </div>
 
           <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto">
-            {[
-              { label: 'الطلبات', icon: ClipboardList, active: true },
-              { label: 'الخدمات والأسعار', icon: Wrench, to: '/services/ac' },
-              { label: 'العملاء والمستخدمون', icon: Users, to: '/my-orders' },
-              { label: 'الفنيين والفرق', icon: UserCheck, to: '/technician' },
-              { label: 'التقارير والإحصائيات', icon: BarChart3 },
-              { label: 'الإعدادات', icon: Settings },
-            ].map((item) =>
-              item.to ? (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-50 whitespace-nowrap"
-                >
-                  <item.icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </Link>
-              ) : (
-                <button
-                  key={item.label}
-                  type="button"
-                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
-                    item.active
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <item.icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              )
-            )}
+            <button
+              type="button"
+              onClick={() => setTab('orders')}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
+                tab === 'orders' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <ClipboardList className="w-4 h-4" />
+              <span>الطلبات</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('users')}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
+                tab === 'users' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>المستخدمون والفنيون</span>
+            </button>
+            <Link
+              to="/services/ac"
+              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <Wrench className="w-4 h-4" />
+              <span>كتالوج الخدمات</span>
+            </Link>
           </nav>
         </div>
 
         <div className="hidden lg:block p-4 border-t border-slate-100 space-y-3">
           <div className="bg-surface-muted rounded-xl p-3">
-            <p className="text-xs font-extrabold text-slate-900">م. أحمد علي</p>
-            <p className="text-[11px] text-slate-400">مدير العمليات التشغيلية</p>
+            <p className="text-xs font-extrabold text-slate-900">{user?.name}</p>
+            <p className="text-[11px] text-slate-400">{user?.email}</p>
           </div>
-          <Link
-            to="/"
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
             className="flex items-center gap-2 text-xs font-bold text-rose-600 hover:text-rose-700 px-2"
           >
             <LogOut className="w-4 h-4" />
-            <span>العودة لواجهة العملاء</span>
-          </Link>
+            <span>تسجيل الخروج</span>
+          </button>
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
         <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex-1 min-w-[220px] max-w-md flex items-center gap-2 bg-surface-muted border border-slate-200 rounded-xl px-3.5 py-2">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex-1 min-w-[220px] max-w-md flex items-center gap-2 bg-surface-muted border border-slate-200 rounded-xl px-3.5 py-2"
+          >
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="بحث برقم الطلب، اسم العميل أو الهاتف..."
+              placeholder="بحث برقم الطلب، الهاتف أو العنوان..."
               className="w-full bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
             />
-          </div>
+          </form>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              النظام يعمل بكفاءة
-            </span>
-            <Link
-              to="/booking"
-              className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl transition"
-            >
-              <Plus className="w-4 h-4" />
-              <span>إنشاء طلب صيانة</span>
-            </Link>
-            <button
-              type="button"
-              className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center relative"
-              aria-label="الإشعارات"
-            >
-              <Bell className="w-4 h-4" />
-              {pendingCount > 0 && (
-                <span className="w-2 h-2 rounded-full bg-accent absolute top-2 right-2" />
-              )}
-            </button>
-          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            متصل بالخادم
+          </span>
         </header>
 
         <main className="p-4 sm:p-6 space-y-6">
+          {error && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-2xl">
+              {error}
+            </div>
+          )}
+
           {/* KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatsCard
               title="طلبات اليوم"
-              value={bookings.length}
-              subtitle="جميع الطلبات المسجلة"
+              value={stats?.todayBookings ?? 0}
+              subtitle={`إجمالي الطلبات: ${stats?.totalBookings ?? 0}`}
               icon={ClipboardList}
               tone="primary"
             />
             <StatsCard
               title="بانتظار تعيين فني"
-              value={pendingCount}
+              value={stats?.pendingCount ?? 0}
               subtitle="يتطلب إجراء فوري"
               icon={Clock}
               tone="accent"
             />
             <StatsCard
-              title="فنيون متاحون الآن"
-              value={technicians.filter((t) => t.isAvailableNow).length}
-              subtitle={`من أصل ${technicians.length} فنيين`}
+              title="فنيون نشطون"
+              value={stats?.activeTechnicians ?? 0}
+              subtitle="متاح للتوزيع"
               icon={UserCheck}
               tone="emerald"
             />
             <StatsCard
-              title="إجمالي قيمة الطلبات"
-              value={`${totalRevenue} ج.م`}
-              subtitle="شامل الطلبات النشطة"
+              title="إجمالي الإيرادات"
+              value={`${stats?.totalRevenue ?? 0} ج.م`}
+              subtitle="باستثناء الطلبات الملغاة"
               icon={Wallet}
               tone="amber"
             />
           </div>
 
-          {/* Orders Table */}
-          <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-extrabold text-slate-900">إدارة الطلبات وتوزيع الفنيين</h2>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { key: 'all', label: 'الكل' },
-                  { key: 'received', label: 'جديد' },
-                  { key: 'confirmed', label: 'تم التأكيد' },
-                  { key: 'in_progress', label: 'قيد التنفيذ' },
-                  { key: 'completed', label: 'مكتمل' },
-                ].map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    onClick={() => setStatusFilter(f.key)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                      statusFilter === f.key
-                        ? 'bg-primary text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+          {loading ? (
+            <div className="bg-white rounded-2xl border border-slate-100 p-12 flex flex-col items-center gap-3 text-slate-500">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <p className="text-sm font-bold">جاري تحميل البيانات...</p>
             </div>
+          ) : tab === 'orders' ? (
+            <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-extrabold text-slate-900">إدارة الطلبات وتوزيع الفنيين</h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { key: 'all', label: 'الكل' },
+                    { key: 'pending', label: 'جديد' },
+                    { key: 'assigned', label: 'تم التعيين' },
+                    { key: 'in_progress', label: 'قيد التنفيذ' },
+                    { key: 'completed', label: 'مكتمل' },
+                  ].map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setStatusFilter(f.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                        statusFilter === f.key
+                          ? 'bg-primary text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-slate-500 font-bold">
-                  <tr>
-                    <th className="py-3.5 px-4">رقم الطلب</th>
-                    <th className="py-3.5 px-4">الخدمة والعميل</th>
-                    <th className="py-3.5 px-4">المنطقة والموعد</th>
-                    <th className="py-3.5 px-4">الفني المعين</th>
-                    <th className="py-3.5 px-4">الحالة</th>
-                    <th className="py-3.5 px-4">الإجمالي</th>
-                    <th className="py-3.5 px-4">الإجراء</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredOrders.map((order) => {
-                    const tech = technicians.find((t) => t.id === order.technicianId);
-                    const meta = STATUS_META[order.status] || STATUS_META.received;
-
-                    return (
-                      <tr key={order.id} className="hover:bg-slate-50/70 transition">
-                        <td className="py-4 px-4 font-black text-slate-900 tabular-nums" dir="ltr">
-                          #{order.id}
-                        </td>
-                        <td className="py-4 px-4">
-                          <p className="font-bold text-slate-900">{order.title}</p>
-                          <p className="text-xs text-slate-400">
-                            {order.customerName} • <span dir="ltr">{order.customerPhone}</span>
-                          </p>
-                        </td>
-                        <td className="py-4 px-4">
-                          <p className="font-semibold text-slate-700">{order.district}</p>
-                          <p className="text-xs text-slate-400">{order.dateLabel}</p>
-                        </td>
-                        <td className="py-4 px-4">
-                          {tech ? (
-                            <div className="flex items-center gap-2">
-                              <img
-                                src={tech.avatar}
-                                alt={tech.name}
-                                className="w-7 h-7 rounded-full object-cover"
-                              />
-                              <span className="font-bold text-slate-800">{tech.name}</span>
-                            </div>
-                          ) : (
-                            <span className="text-xs font-bold text-amber-600">غير معين</span>
-                          )}
-                        </td>
-                        <td className="py-4 px-4">
-                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${meta.cls}`}>
-                            {meta.label}
-                          </span>
-                        </td>
-                        <td className="py-4 px-4 font-black text-slate-900 tabular-nums">
-                          {order.total} ج.م
-                        </td>
-                        <td className="py-4 px-4">
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openAssignModal(order)}
-                              className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition"
-                            >
-                              {tech ? 'تغيير الفني' : 'تعيين فني'}
-                            </button>
-                            {order.status !== 'completed' && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs sm:text-sm">
+                  <thead className="bg-slate-50 text-slate-500 font-bold">
+                    <tr>
+                      <th className="py-3.5 px-4">رقم الطلب</th>
+                      <th className="py-3.5 px-4">الخدمة والعميل</th>
+                      <th className="py-3.5 px-4">العنوان والموعد</th>
+                      <th className="py-3.5 px-4">الفني المعين</th>
+                      <th className="py-3.5 px-4">الحالة</th>
+                      <th className="py-3.5 px-4">الإجمالي</th>
+                      <th className="py-3.5 px-4">الإجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {bookings.map((order) => {
+                      const meta = STATUS_META[order.status] || STATUS_META.pending;
+                      const title = order.services?.map((s) => s.name).join(' + ') || 'خدمة صيانة';
+                      return (
+                        <tr key={order._id} className="hover:bg-slate-50/70 transition">
+                          <td className="py-4 px-4 font-black text-slate-900 tabular-nums" dir="ltr">
+                            #{order.orderNumber}
+                          </td>
+                          <td className="py-4 px-4">
+                            <p className="font-bold text-slate-900">{title}</p>
+                            <p className="text-xs text-slate-400">
+                              {order.customer?.name} • <span dir="ltr">{order.phone}</span>
+                            </p>
+                          </td>
+                          <td className="py-4 px-4">
+                            <p className="font-semibold text-slate-700 max-w-[220px] truncate">
+                              {order.address}
+                            </p>
+                            <p className="text-xs text-slate-400">{order.date}</p>
+                          </td>
+                          <td className="py-4 px-4">
+                            {order.technician ? (
+                              <span className="font-bold text-slate-800">{order.technician.name}</span>
+                            ) : (
+                              <span className="text-xs font-bold text-amber-600">غير معين</span>
+                            )}
+                          </td>
+                          <td className="py-4 px-4">
+                            <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${meta.cls}`}>
+                              {meta.label}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 font-black text-slate-900 tabular-nums">
+                            {order.total} ج.م
+                          </td>
+                          <td className="py-4 px-4">
+                            {!['completed', 'cancelled'].includes(order.status) && (
                               <button
                                 type="button"
-                                onClick={() => advanceOrderStatus(order.id)}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                                onClick={() => openAssignModal(order)}
+                                className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition"
                               >
-                                تقدم
+                                {order.technician ? 'تغيير الفني' : 'تعيين فني'}
                               </button>
                             )}
-                          </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100">
+                <h2 className="text-base font-extrabold text-slate-900">إدارة المستخدمين والفنيين</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs sm:text-sm">
+                  <thead className="bg-slate-50 text-slate-500 font-bold">
+                    <tr>
+                      <th className="py-3.5 px-4">الاسم</th>
+                      <th className="py-3.5 px-4">البريد الإلكتروني</th>
+                      <th className="py-3.5 px-4">الهاتف</th>
+                      <th className="py-3.5 px-4">الدور</th>
+                      <th className="py-3.5 px-4">الحالة</th>
+                      <th className="py-3.5 px-4">الإجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {users.map((u) => (
+                      <tr key={u._id} className="hover:bg-slate-50/70">
+                        <td className="py-3.5 px-4 font-bold text-slate-900">{u.name}</td>
+                        <td className="py-3.5 px-4 text-slate-600" dir="ltr">{u.email}</td>
+                        <td className="py-3.5 px-4 text-slate-600 tabular-nums" dir="ltr">{u.phone}</td>
+                        <td className="py-3.5 px-4 font-bold text-primary">{u.role}</td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                              u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {u.isActive ? 'نشط' : 'موقوف'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {u._id !== user?.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleUser(u)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                            >
+                              {u.isActive ? 'إيقاف' : 'تفعيل'}
+                            </button>
+                          )}
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
         </main>
       </div>
 
       {/* Assign Technician Modal */}
       {modalOrder && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden animate-in fade-in">
-            {/* Modal Header */}
+          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-slate-100 flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-primary-subtle text-primary flex items-center justify-center shrink-0">
@@ -340,59 +411,41 @@ export default function AdminOrdersPage() {
                     <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
                       تعيين فني معتمد للطلب
                     </h3>
-                    <span
-                      className="px-2.5 py-0.5 rounded-full bg-primary-subtle text-primary text-xs font-black tabular-nums"
-                      dir="ltr"
-                    >
-                      #{modalOrder.id}
+                    <span className="px-2.5 py-0.5 rounded-full bg-primary-subtle text-primary text-xs font-black tabular-nums" dir="ltr">
+                      #{modalOrder.orderNumber}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400">
-                    اختر الفني الميداني الأنسب لتنفيذ الخدمة بأعلى جودة وسرعة استجابة
-                  </p>
+                  <p className="text-xs text-slate-400">اختر الفني المناسب لتنفيذ الخدمة</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOrder(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                aria-label="إغلاق"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-5 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-              <div className="bg-surface-muted rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-extrabold text-slate-900">{modalOrder.title}</span>
-                <div className="flex items-center gap-3 text-slate-500">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-accent" />
-                    {modalOrder.dateLabel}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-primary" />
-                    {modalOrder.district}
-                  </span>
-                </div>
+            <div className="p-5 sm:p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div className="bg-surface-muted rounded-2xl p-3.5 text-xs space-y-1">
+                <p className="font-extrabold text-slate-900">
+                  {modalOrder.services?.map((s) => s.name).join(' + ')}
+                </p>
+                <p className="text-slate-500 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-primary" />
+                  {modalOrder.address}
+                </p>
               </div>
 
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs sm:text-sm font-extrabold text-slate-900">
-                    الفنيون المتاحون في النطاق الجغرافي ({technicians.length} فنيين)
-                  </span>
-                  <span className="text-[11px] text-slate-400">الترتيب حسب الأقرب مسافة</span>
-                </div>
-
                 {technicians.map((tech) => {
-                  const selected = selectedTechId === tech.id;
+                  const selected = selectedTechId === tech._id;
                   return (
                     <button
-                      key={tech.id}
+                      key={tech._id}
                       type="button"
-                      onClick={() => setSelectedTechId(tech.id)}
+                      onClick={() => setSelectedTechId(tech._id)}
                       className={`w-full rounded-2xl p-3.5 border text-right flex items-center justify-between gap-3 transition ${
                         selected
                           ? 'bg-primary-subtle/60 border-primary ring-2 ring-primary/15'
@@ -403,117 +456,41 @@ export default function AdminOrdersPage() {
                         <input
                           type="radio"
                           checked={selected}
-                          onChange={() => setSelectedTechId(tech.id)}
+                          onChange={() => setSelectedTechId(tech._id)}
                           className="accent-primary"
                         />
-                        <img
-                          src={tech.avatar}
-                          alt={tech.name}
-                          className="w-11 h-11 rounded-xl object-cover"
-                        />
                         <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-extrabold text-slate-900">{tech.name}</span>
-                            {tech.isBestChoice && (
-                              <span className="px-2 py-0.5 rounded-full bg-accent-soft text-accent-hover text-[10px] font-bold">
-                                الخيار الأفضل
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500">{tech.specialty}</p>
-                          <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                            <span className="inline-flex items-center gap-0.5 font-bold text-amber-600">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                              {tech.rating} ({tech.reviewsCount})
-                            </span>
-                            <span>•</span>
-                            <span>أنجز اليوم: {tech.completedToday} طلب</span>
-                          </div>
+                          <span className="text-sm font-extrabold text-slate-900">{tech.name}</span>
+                          <p className="text-[11px] text-slate-500">{tech.specialty || 'فني معتمد'}</p>
                         </div>
                       </div>
-
-                      <div className="text-left shrink-0">
-                        <span
-                          className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                            tech.isAvailableNow
-                              ? 'bg-primary-subtle text-primary'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {tech.distanceText}
-                        </span>
-                        <p className="text-[10px] text-slate-400 mt-1">{tech.availabilityText}</p>
-                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        {tech.rating || 4.9}
+                      </span>
                     </button>
                   );
                 })}
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  تعليمات تشغيلية وملاحظات خاصة بالفني (اختياري)
-                </label>
-                <input
-                  type="text"
-                  value={adminNotes}
-                  onChange={(e) => setAdminNotes(e.target.value)}
-                  placeholder="مثال: يرجى إحضار سلم بطول 3 أمتار وأسطوانة فريون R410A أصلية..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="bg-surface-muted rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-extrabold text-slate-900">إشعار العميل والفني تلقائياً</p>
-                  <p className="text-[11px] text-slate-400">
-                    إرسال تفاصيل الفني ورابط التتبع عبر WhatsApp و SMS
-                  </p>
-                </div>
-                <div className="flex items-center gap-4 text-xs font-bold text-slate-700">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={notifyWhatsapp}
-                      onChange={(e) => setNotifyWhatsapp(e.target.checked)}
-                      className="accent-primary"
-                    />
-                    <span>واتساب</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={notifySms}
-                      onChange={(e) => setNotifySms(e.target.checked)}
-                      className="accent-primary"
-                    />
-                    <span>SMS</span>
-                  </label>
-                </div>
-              </div>
             </div>
 
-            {/* Modal Footer */}
-            <div className="p-5 sm:p-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
-              <span className="text-[11px] text-slate-500">
-                سيتحول الطلب مباشرة إلى حالة "تم التأكيد"
-              </span>
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setModalOrder(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmAssign}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-extrabold shadow-sm"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>تأكيد وتعيين الفني</span>
-                </button>
-              </div>
+            <div className="p-5 sm:p-6 border-t border-slate-100 flex items-center justify-end gap-2.5 bg-slate-50/70">
+              <button
+                type="button"
+                onClick={() => setModalOrder(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-bold text-slate-700"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={assigning || !selectedTechId}
+                onClick={handleConfirmAssign}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold shadow-sm"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{assigning ? 'جاري التعيين...' : 'تأكيد وتعيين الفني'}</span>
+              </button>
             </div>
           </div>
         </div>

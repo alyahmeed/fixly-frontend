@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BadgeCheck,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Mail,
   Phone,
@@ -16,23 +17,31 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { useFixly } from '../context/FixlyContext';
 
+function getRedirectForRole(role, from) {
+  if (from && from !== '/login' && from !== '/register') return from;
+  if (role === 'admin') return '/admin/orders';
+  if (role === 'technician') return '/technician';
+  return '/my-orders';
+}
+
 export default function AuthPage({ initialMode = 'login' }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login, register } = useFixly();
 
   const [mode, setMode] = useState(initialMode);
-  const [role, setRole] = useState('customer');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   // Login fields
-  const [identifier, setIdentifier] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   // Register fields
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(true);
 
@@ -41,41 +50,57 @@ export default function AuthPage({ initialMode = 'login' }) {
     setError('');
   }, [initialMode]);
 
-  const redirectByRole = (selectedRole) => {
-    if (selectedRole === 'admin') return '/admin/orders';
-    if (selectedRole === 'technician') return '/technician';
-    return '/my-orders';
-  };
-
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!identifier.trim() || !password.trim()) {
-      setError('يرجى إدخال رقم الهاتف أو البريد الإلكتروني وكلمة المرور.');
+    if (!email.trim() || !password) {
+      setError('يرجى إدخال البريد الإلكتروني وكلمة المرور.');
       return;
     }
-    await login({ identifier: identifier.trim(), role });
-    navigate(redirectByRole(role));
+
+    setSubmitting(true);
+    try {
+      const loggedInUser = await login({ email: email.trim(), password });
+      const target = getRedirectForRole(loggedInUser.role, location.state?.from);
+      navigate(target, { replace: true });
+    } catch (err) {
+      setError(err.message || 'تعذر تسجيل الدخول');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!fullName.trim() || !phone.trim() || !regPassword.trim()) {
-      setError('يرجى استكمال الاسم ورقم الهاتف وكلمة المرور.');
+    if (!fullName.trim() || !phone.trim() || !regEmail.trim() || !regPassword) {
+      setError('يرجى استكمال الاسم ورقم الهاتف والبريد الإلكتروني وكلمة المرور.');
+      return;
+    }
+    if (regPassword.length < 6) {
+      setError('يجب أن تكون كلمة المرور 6 أحرف على الأقل.');
       return;
     }
     if (!acceptTerms) {
       setError('يرجى الموافقة على الشروط والأحكام للمتابعة.');
       return;
     }
-    await register({
-      name: fullName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      role,
-    });
-    navigate(redirectByRole(role));
+
+    setSubmitting(true);
+    try {
+      const registeredUser = await register({
+        name: fullName.trim(),
+        phone: phone.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+      });
+      const target = getRedirectForRole(registeredUser.role, location.state?.from);
+      navigate(target, { replace: true });
+    } catch (err) {
+      setError(err.message || 'تعذر إنشاء الحساب');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -84,20 +109,17 @@ export default function AuthPage({ initialMode = 'login' }) {
 
       <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-10">
         <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
-          {/* Form Side (RTL Start) */}
+          {/* Form Side */}
           <div className="lg:col-span-7 p-6 sm:p-10 space-y-6">
-            {/* Mode Switcher */}
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-                  {mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب جديد'}
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  {mode === 'login'
-                    ? 'أهلاً بعودتك إلى فيكسلي! تابع طلباتك واحجز صيانتك بسهولة.'
-                    : 'انضم إلى آلاف العملاء واحجز فنيك المعتمد في أقل من دقيقة.'}
-                </p>
-              </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+                {mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب جديد'}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                {mode === 'login'
+                  ? 'أهلاً بعودتك إلى فيكسلي! سجّل دخولك لمتابعة طلباتك.'
+                  : 'أنشئ حسابك كعميل واحجز فنيك المعتمد في أقل من دقيقة.'}
+              </p>
             </div>
 
             <div className="grid grid-cols-2 bg-surface-muted p-1.5 rounded-2xl border border-slate-100">
@@ -131,33 +153,8 @@ export default function AuthPage({ initialMode = 'login' }) {
               </button>
             </div>
 
-            {/* Role Selector */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-600">نوع الحساب</label>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'customer', label: 'عميل' },
-                  { id: 'technician', label: 'فني معتمد' },
-                  { id: 'admin', label: 'إدارة' },
-                ].map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setRole(r.id)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
-                      role === r.id
-                        ? 'bg-primary-subtle border-primary text-primary'
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {error && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold px-4 py-3 rounded-xl">
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold px-4 py-3 rounded-xl">
                 {error}
               </div>
             )}
@@ -166,31 +163,25 @@ export default function AuthPage({ initialMode = 'login' }) {
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    رقم الهاتف أو البريد الإلكتروني
+                    البريد الإلكتروني
                   </label>
                   <div className="relative flex items-center">
                     <Mail className="w-4 h-4 text-slate-400 absolute right-3.5" />
                     <input
-                      type="text"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="01012345678 أو name@example.com"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      dir="ltr"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-10 pl-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-slate-700">كلمة المرور</label>
-                    <button
-                      type="button"
-                      onClick={() => setIdentifier('01012345678') || setPassword('123456')}
-                      className="text-[11px] font-bold text-primary hover:underline"
-                    >
-                      تعبئة بيانات تجريبية
-                    </button>
-                  </div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    كلمة المرور
+                  </label>
                   <div className="relative flex items-center">
                     <Lock className="w-4 h-4 text-slate-400 absolute right-3.5" />
                     <input
@@ -213,10 +204,20 @@ export default function AuthPage({ initialMode = 'login' }) {
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-primary/25 transition"
+                  disabled={submitting}
+                  className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-primary/25 transition"
                 >
-                  <span>دخول إلى حسابي</span>
-                  <ArrowLeft className="w-4 h-4" />
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جاري تسجيل الدخول...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>دخول إلى حسابي</span>
+                      <ArrowLeft className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </form>
             ) : (
@@ -257,14 +258,14 @@ export default function AuthPage({ initialMode = 'login' }) {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      البريد الإلكتروني (اختياري)
+                      البريد الإلكتروني *
                     </label>
                     <div className="relative flex items-center">
                       <Mail className="w-4 h-4 text-slate-400 absolute right-3.5" />
                       <input
                         type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
                         placeholder="name@example.com"
                         dir="ltr"
                         className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-10 pl-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -309,10 +310,20 @@ export default function AuthPage({ initialMode = 'login' }) {
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-accent/25 transition"
+                  disabled={submitting}
+                  className="w-full inline-flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-accent/25 transition"
                 >
-                  <span>إنشاء الحساب الآن</span>
-                  <ArrowLeft className="w-4 h-4" />
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>جاري إنشاء الحساب...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>إنشاء الحساب الآن</span>
+                      <ArrowLeft className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </form>
             )}
@@ -324,7 +335,7 @@ export default function AuthPage({ initialMode = 'login' }) {
             </p>
           </div>
 
-          {/* Brand Info Side (RTL End) */}
+          {/* Brand Info Side */}
           <div className="lg:col-span-5 bg-gradient-to-br from-primary-dark via-primary to-blue-500 text-white p-8 sm:p-10 flex flex-col justify-between gap-8">
             <div className="space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">

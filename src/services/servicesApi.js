@@ -1,45 +1,45 @@
-import { CATEGORIES, CITIES, PROMO_CODES } from '../data/categories';
-import { SERVICES } from '../data/services';
+import { apiRequest } from './apiClient';
+import { CITIES, PROMO_CODES } from '../data/categories';
 
-/**
- * Services & Catalog API
- * Replace these mock implementations with fetch/axios calls when connecting to a backend.
- */
+function normalizeService(s) {
+  return {
+    ...s,
+    id: s._id || s.id,
+    title: s.name || s.title,
+    category: typeof s.category === 'object' ? s.category.slug : s.category,
+    categoryName: typeof s.category === 'object' ? s.category.name : '',
+  };
+}
+
+function normalizeCategory(c) {
+  return {
+    ...c,
+    id: c._id || c.id,
+  };
+}
+
 export const servicesApi = {
   async getCategories() {
-    return CATEGORIES;
+    const data = await apiRequest('/categories');
+    return (data.categories || []).map(normalizeCategory);
   },
 
-  async getCategoryBySlug(slug) {
-    return CATEGORIES.find((cat) => cat.slug === slug) || CATEGORIES[0];
+  async getServices(params = {}) {
+    const query = new URLSearchParams();
+    if (params.category && params.category !== 'all') query.set('category', params.category);
+    if (params.q) query.set('q', params.q);
+    if (params.featured) query.set('featured', 'true');
+    const qs = query.toString();
+    const data = await apiRequest(`/services${qs ? `?${qs}` : ''}`);
+    return (data.services || []).map(normalizeService);
   },
 
-  async getServicesByCategory(categorySlug) {
-    if (!categorySlug || categorySlug === 'all') return SERVICES;
-    return SERVICES.filter((service) => service.category === categorySlug);
-  },
-
-  async getFeaturedServices(limit = 4) {
-    return SERVICES.filter((s) => s.featured).slice(0, limit);
-  },
-
-  async searchServices(query) {
-    const q = query.trim().toLowerCase();
-    if (!q) return SERVICES;
-    return SERVICES.filter(
-      (s) =>
-        s.title.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q) ||
-        s.subCategory.toLowerCase().includes(q)
-    );
-  },
-
-  async validatePromoCode(code) {
+  validatePromoCode(code) {
     const normalized = code.trim().toUpperCase();
     return PROMO_CODES[normalized] || null;
   },
 
-  async getCities() {
+  getCities() {
     return CITIES;
   },
 };

@@ -1,38 +1,54 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { SERVICES } from '../data/services';
 import { PROMO_CODES } from '../data/categories';
-import { bookingsApi } from '../services/bookingsApi';
-import { techniciansApi } from '../services/techniciansApi';
 import { authApi } from '../services/authApi';
+import { servicesApi } from '../services/servicesApi';
 
 const FixlyContext = createContext(null);
 
-const DEFAULT_CART = [
-  { service: SERVICES[0], quantity: 1 },
-  { service: SERVICES[1], quantity: 1 },
-];
-
 export function FixlyProvider({ children }) {
-  const [cart, setCart] = useState(DEFAULT_CART);
-  const [promo, setPromo] = useState(PROMO_CODES.FIX15);
-  const [bookings, setBookings] = useState([]);
-  const [technicians, setTechnicians] = useState([]);
-  const [user, setUser] = useState(() => authApi.getCurrentUser());
-  const [loading, setLoading] = useState(true);
+  const [cart, setCart] = useState([]);
+  const [promo, setPromo] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [services, setServices] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    async function loadInitial() {
-      const [loadedBookings, loadedTechs] = await Promise.all([
-        bookingsApi.getBookings(),
-        techniciansApi.getTechnicians(),
-      ]);
-      if (!active) return;
-      setBookings(loadedBookings);
-      setTechnicians(loadedTechs);
-      setLoading(false);
+
+    async function loadAppInit() {
+      try {
+        const [cats, servs] = await Promise.all([
+          servicesApi.getCategories(),
+          servicesApi.getServices(),
+        ]);
+        if (active) {
+          setCategories(cats);
+          setServices(servs);
+          setCatalogError('');
+        }
+      } catch (err) {
+        if (active) {
+          setCatalogError(err.message || 'تعذر تحميل الخدمات من الخادم');
+        }
+      } finally {
+        if (active) setCatalogLoading(false);
+      }
+
+      try {
+        const currentUser = await authApi.me();
+        if (active) setUser(currentUser);
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
     }
-    loadInitial();
+
+    loadAppInit();
     return () => {
       active = false;
     };
@@ -92,37 +108,6 @@ export function FixlyProvider({ children }) {
   const discount = promo && subtotal > 0 ? Math.min(promo.discount, subtotal) : 0;
   const total = Math.max(0, subtotal - discount);
 
-  const createBooking = async (bookingData) => {
-    const created = await bookingsApi.createBooking(bookingData);
-    setBookings((prev) => [created, ...prev]);
-    return created;
-  };
-
-  const assignTechnician = async (bookingId, technicianId, adminNotes) => {
-    const updated = await bookingsApi.assignTechnician(bookingId, technicianId, adminNotes);
-    setBookings(updated);
-  };
-
-  const advanceOrderStatus = async (bookingId) => {
-    const updated = await bookingsApi.advanceBookingStatus(bookingId);
-    setBookings(updated);
-  };
-
-  const updateOrderStatus = async (bookingId, status) => {
-    const updated = await bookingsApi.updateBookingStatus(bookingId, status);
-    setBookings(updated);
-  };
-
-  const submitRating = async (bookingId, stars, comment) => {
-    const updated = await bookingsApi.submitRating(bookingId, stars, comment);
-    setBookings(updated);
-  };
-
-  const resetDemoData = async () => {
-    const fresh = await bookingsApi.resetDemoData();
-    setBookings(fresh);
-  };
-
   const login = async (credentials) => {
     const loggedIn = await authApi.login(credentials);
     setUser(loggedIn);
@@ -135,8 +120,8 @@ export function FixlyProvider({ children }) {
     return registered;
   };
 
-  const logout = async () => {
-    await authApi.logout();
+  const logout = () => {
+    authApi.logout();
     setUser(null);
   };
 
@@ -146,22 +131,18 @@ export function FixlyProvider({ children }) {
     subtotal,
     discount,
     total,
-    bookings,
-    technicians,
+    categories,
+    services,
+    catalogLoading,
+    catalogError,
     user,
-    loading,
+    authLoading,
     addToCart,
     updateCartQuantity,
     removeFromCart,
     clearCart,
     applyPromoCode,
     removePromoCode,
-    createBooking,
-    assignTechnician,
-    advanceOrderStatus,
-    updateOrderStatus,
-    submitRating,
-    resetDemoData,
     login,
     register,
     logout,

@@ -1,88 +1,90 @@
-# فيكسلي Fixly — منصة الصيانة المنزلية (RTL React Frontend)
+# فيكسلي Fixly — منصة الصيانة المنزلية (Full-Stack: React + Express + MongoDB)
 
-واجهة أمامية متكاملة باللغة العربية (`dir="rtl"`, `lang="ar"`) لمنصة **Fixly** لخدمات الصيانة المنزلية الفورية، مبنية باستخدام **React + Vite** و**React Router** و**Tailwind CSS** وخط **Cairo**.
+تطبيق متكامل باللغة العربية (`dir="rtl"`, `lang="ar"`) لمنصة **Fixly** لخدمات الصيانة المنزلية الفورية:
+- **الواجهة الأمامية (Frontend):** React + Vite + React Router + Tailwind CSS + خط Cairo.
+- **الخادم الخلفي (Backend):** Node.js + Express + MongoDB Atlas (Mongoose) + JWT + bcryptjs.
 
 ---
 
-## 1. تشغيل المشروع محلياً (How to Run)
+## 1. التشغيل المحلي (Local Development)
 
+### أ) تشغيل الـ Backend
 ```bash
-# 1. تثبيت الحزم
+cd backend
 npm install
+# عدّل ملف .env وأضف MONGODB_URI و JWT_SECRET
+npm run seed   # إنشاء الأقسام الـ 4 والخدمات وحساب الإدارة وفنيَين
+npm run dev    # يعمل على http://localhost:5000
+```
 
-# 2. تشغيل خادم التطوير
-npm run dev
-
-# 3. بناء نسخة الإنتاج
-npm run build
+### ب) تشغيل الـ Frontend
+```bash
+# من المجلد الرئيسي للمشروع
+npm install
+# تأكد من وجود VITE_API_URL=http://localhost:5000/api في ملف .env
+npm run dev    # يعمل على http://localhost:5173
 ```
 
 ---
 
-## 2. المسارات المتوفرة (Routes)
+## 2. الحسابات التجريبية بعد تشغيل `npm run seed`
 
-| المسار | الصفحة | الوصف |
+| الدور | البريد الإلكتروني | كلمة المرور الافتراضية |
 | :--- | :--- | :--- |
-| `/` | الصفحة الرئيسية | البحث، التصنيفات، الخدمات الأكثر طلباً، وخطوات العمل |
-| `/services/:category` | كتالوج الخدمات | تصفية الخدمات حسب القسم، البحث، إضافة للسلة، وكود الخصم (`FIX15`) |
-| `/booking` | صفحة الحجز | اختيار اليوم والفترة الزمنية، العنوان، بيانات التواصل، وطريقة الدفع |
-| `/confirmation/:id` | تأكيد الحجز | شاشة تأكيد الطلب (مثل `/confirmation/FIX-1042`) مع متابعة الحالة والفاتورة |
-| `/my-orders` | طلباتي | متابعة مراحل الطلب (`StatusStepper`)، بيانات الفني، الفاتورة النهائية، والتقييم |
-| `/admin/orders` | لوحة الإدارة | إحصائيات الطلبات، جدول المتابعة، ونافذة تعيين الفني للطلبات الجديدة |
-| `/technician` | تطبيق الفني | واجهة الفني الميداني لتحديث مراحل الزيارة خطوة بخطوة |
-| `/login` | تسجيل الدخول | تسجيل دخول العميل أو الفني أو الإدارة |
-| `/register` | حساب جديد | إنشاء حساب جديد على المنصة |
+| الإدارة (`admin`) | `admin@fixly.eg` | `Admin@123` |
+| فني 1 (`technician`) | `karim@fixly.eg` | `Tech@123` |
+| فني 2 (`technician`) | `hassan@fixly.eg` | `Tech@123` |
+| عميل (`customer`) | سجّل حساباً جديداً من `/register` | — |
+
+*(يمكنك تغيير كلمات المرور الافتراضية للـ seed عبر `SEED_ADMIN_PASSWORD` و`SEED_TECH_PASSWORD` في `backend/.env` قبل تشغيل `npm run seed`).*
 
 ---
 
-## 3. هيكل المجلدات (Folder Structure)
+## 3. النشر على Render (الـ Backend) وVercel (الـ Frontend)
 
-```text
-src/
-├── components/          # المكونات القابلة لإعادة الاستخدام
-│   ├── CategoryCard.jsx
-│   ├── Footer.jsx
-│   ├── Navbar.jsx
-│   ├── OrderCard.jsx
-│   ├── RatingForm.jsx
-│   ├── ServiceCard.jsx
-│   ├── StatsCard.jsx
-│   └── StatusStepper.jsx
-├── context/             # إدارة الحالة المشتركة (السلة، الطلبات، التقييم)
-│   └── FixlyContext.jsx
-├── data/                # البيانات التجريبية المحلية (Mock Data)
-│   ├── bookings.js
-│   ├── categories.js
-│   ├── services.js
-│   └── technicians.js
-├── pages/               # صفحات التطبيق الرئيسية
-│   ├── AdminOrdersPage.jsx
-│   ├── BookingPage.jsx
-│   ├── ConfirmationPage.jsx
-│   ├── LandingPage.jsx
-│   ├── MyOrdersPage.jsx
-│   ├── ServicesPage.jsx
-│   └── TechnicianPage.jsx
-├── services/            # طبقة الـ API المعزولة (جاهزة للربط مع الـ Backend)
-│   ├── bookingsApi.js
-│   ├── servicesApi.js
-│   └── techniciansApi.js
-├── App.jsx
-├── index.css
-└── main.jsx
-```
+### الخطوة 1: إعداد MongoDB Atlas
+1. أنشئ Cluster مجاني على [MongoDB Atlas](https://www.mongodb.com/atlas).
+2. من **Database Access** أنشئ مستخدماً بصلاحية `Read and write to any database`.
+3. من **Network Access** أضف `0.0.0.0/0` للسماح باتصال Render.
+4. انسخ رابط الاتصال `MONGODB_URI`.
+
+### الخطوة 2: نشر الـ Backend على Render
+1. افتح [Render](https://render.com) → **New +** → **Web Service** واربط ريبو `alyahmeed/fixly-frontend`.
+2. اضبط الإعدادات التالية:
+   - **Root Directory:** `backend`
+   - **Runtime:** `Node`
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+3. أضف متغيرات البيئة (**Environment Variables**):
+   - `MONGODB_URI`: رابط MongoDB Atlas
+   - `JWT_SECRET`: نص عشوائي طويل وآمن
+   - `JWT_EXPIRES_IN`: `7d`
+   - `CLIENT_URL`: `https://fixly-frontend-iota.vercel.app`
+4. بعد نجاح النشر، افتح **Shell** في Render (أو شغّل محلياً مع رابط Atlas) ونفّذ:
+   ```bash
+   npm run seed
+   ```
+5. تأكد أن رابط الفحص يعمل: `https://<your-render-app>.onrender.com/api/health`.
+
+### الخطوة 3: تحديث Vercel (الـ Frontend)
+1. افتح مشروعك في [Vercel](https://vercel.com) → **Settings** → **Environment Variables**.
+2. أضف المتغير:
+   - **Name:** `VITE_API_URL`
+   - **Value:** `https://<your-render-app>.onrender.com/api`
+3. من تبويب **Deployments** اضغط **Redeploy** لتطبيق المتغير الجديد في البناء.
 
 ---
 
-## 4. أماكن التعديل السريع (Editing Colors, Text & Mock Data)
+## 4. المسارات المتوفرة (Frontend Routes)
 
-- **الألوان والخطوط:**
-  - عدّل الألوان الأساسية (`primary: #2563EB`, `accent: #F97316`) في [`tailwind.config.js`](./tailwind.config.js).
-  - إعدادات الخط (`Cairo`) واتجاه الصفحة (`dir="rtl"`, `lang="ar"`) موجودة في [`index.html`](./index.html) و[`src/index.css`](./src/index.css).
-- **البيانات التجريبية (Mock Data):**
-  - الأقسام والمدن وأكواد الخصم: [`src/data/categories.js`](./src/data/categories.js)
-  - الخدمات والأسعار والمدد: [`src/data/services.js`](./src/data/services.js)
-  - الفنيون المعتمدون: [`src/data/technicians.js`](./src/data/technicians.js)
-  - الطلبات المبدئية ومراحل الحالة: [`src/data/bookings.js`](./src/data/bookings.js)
-- **ربط الـ Backend الحقيقي لاحقاً:**
-  - جميع استدعاءات البيانات معزولة داخل مجلد `src/services/` (`servicesApi.js`, `bookingsApi.js`, `techniciansApi.js`)؛ يمكن استبدال دوالها بـ `fetch` أو `axios` دون تعديل واجهات الصفحات.
+| المسار | الصفحة | الصلاحية |
+| :--- | :--- | :--- |
+| `/` | الصفحة الرئيسية | عام |
+| `/services/:category` | كتالوج الخدمات | عام |
+| `/login` | تسجيل الدخول | عام |
+| `/register` | إنشاء حساب جديد | عام |
+| `/booking` | حجز خدمة | `customer` |
+| `/confirmation/:id` | تفاصيل وتأكيد الطلب | `customer` / `technician` / `admin` |
+| `/my-orders` | طلبات العميل | `customer` |
+| `/admin/orders` | لوحة الإدارة | `admin` |
+| `/technician` | تطبيق الفني | `technician` |

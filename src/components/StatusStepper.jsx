@@ -1,20 +1,43 @@
-import { CheckCircle2, ClipboardCheck, ShieldCheck, Truck, Wrench } from 'lucide-react';
-import { ORDER_STATUS_STEPS } from '../data/bookings';
+import { CheckCircle2, ClipboardCheck, ShieldCheck, Truck, Wrench, XCircle } from 'lucide-react';
+
+export const STATUS_STEPS = [
+  { key: 'pending', label: 'تم الاستلام' },
+  { key: 'assigned', label: 'تم التعيين' },
+  { key: 'on_the_way', label: 'في الطريق' },
+  { key: 'in_progress', label: 'جاري التنفيذ' },
+  { key: 'completed', label: 'مكتمل' },
+];
 
 const STEP_ICONS = {
-  received: ClipboardCheck,
-  confirmed: ShieldCheck,
+  pending: ClipboardCheck,
+  assigned: ShieldCheck,
   on_the_way: Truck,
   in_progress: Wrench,
   completed: CheckCircle2,
 };
 
 export default function StatusStepper({ currentStatus, stepTimestamps = {} }) {
+  if (currentStatus === 'cancelled') {
+    return (
+      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 flex items-center gap-3 text-rose-700">
+        <XCircle className="w-6 h-6 shrink-0" />
+        <div>
+          <p className="text-sm font-extrabold">تم إلغاء هذا الطلب</p>
+          {stepTimestamps?.cancelled && (
+            <p className="text-xs text-rose-600 tabular-nums mt-0.5">
+              وقت الإلغاء: {stepTimestamps.cancelled}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   const currentIndex = Math.max(
     0,
-    ORDER_STATUS_STEPS.findIndex((s) => s.key === currentStatus)
+    STATUS_STEPS.findIndex((s) => s.key === currentStatus)
   );
-  const progressPercent = Math.round(((currentIndex + 1) / ORDER_STATUS_STEPS.length) * 100);
+  const progressPercent = Math.round(((currentIndex + 1) / STATUS_STEPS.length) * 100);
 
   return (
     <div className="bg-slate-50/70 border border-slate-100 rounded-2xl p-5">
@@ -26,7 +49,7 @@ export default function StatusStepper({ currentStatus, stepTimestamps = {} }) {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 relative">
-        {ORDER_STATUS_STEPS.map((step, idx) => {
+        {STATUS_STEPS.map((step, idx) => {
           const Icon = STEP_ICONS[step.key] || CheckCircle2;
           const isDone = idx < currentIndex;
           const isCurrent = idx === currentIndex;

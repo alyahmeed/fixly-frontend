@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { FixlyProvider } from './context/FixlyContext';
+import ProtectedRoute from './components/ProtectedRoute';
 import LandingPage from './pages/LandingPage';
 import ServicesPage from './pages/ServicesPage';
 import BookingPage from './pages/BookingPage';
@@ -17,13 +18,50 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/services" element={<Navigate to="/services/ac" replace />} />
           <Route path="/services/:category" element={<ServicesPage />} />
-          <Route path="/booking" element={<BookingPage />} />
-          <Route path="/confirmation/:id" element={<ConfirmationPage />} />
-          <Route path="/my-orders" element={<MyOrdersPage />} />
-          <Route path="/admin/orders" element={<AdminOrdersPage />} />
-          <Route path="/technician" element={<TechnicianPage />} />
           <Route path="/login" element={<AuthPage initialMode="login" />} />
           <Route path="/register" element={<AuthPage initialMode="register" />} />
+
+          <Route
+            path="/booking"
+            element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <BookingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/confirmation/:id"
+            element={
+              <ProtectedRoute allowedRoles={['customer', 'technician', 'admin']}>
+                <ConfirmationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-orders"
+            element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <MyOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/orders"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/technician"
+            element={
+              <ProtectedRoute allowedRoles={['technician']}>
+                <TechnicianPage />
+              </ProtectedRoute>
+            }
+          />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

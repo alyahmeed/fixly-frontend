@@ -20,8 +20,6 @@ import {
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import ServiceCard from '../components/ServiceCard';
-import { CATEGORIES } from '../data/categories';
-import { SERVICES } from '../data/services';
 import { useFixly } from '../context/FixlyContext';
 
 const CAT_ICON = {
@@ -42,6 +40,10 @@ export default function ServicesPage() {
     subtotal,
     discount,
     total,
+    categories,
+    services,
+    catalogLoading,
+    catalogError,
     removeFromCart,
     applyPromoCode,
     removePromoCode,
@@ -57,13 +59,20 @@ export default function ServicesPage() {
   }, [category]);
 
   const activeCategory = useMemo(
-    () => CATEGORIES.find((c) => c.slug === category) || CATEGORIES[0],
-    [category]
+    () =>
+      categories.find((c) => c.slug === category) ||
+      categories[0] || {
+        slug: category,
+        name: 'الخدمات',
+        icon: 'Wrench',
+        serviceCount: 0,
+      },
+    [categories, category]
   );
 
   const categoryServices = useMemo(
-    () => SERVICES.filter((s) => s.category === activeCategory.slug),
-    [activeCategory.slug]
+    () => services.filter((s) => s.category === activeCategory.slug),
+    [services, activeCategory.slug]
   );
 
   const subCategories = useMemo(() => {
@@ -133,7 +142,7 @@ export default function ServicesPage() {
 
         {/* Category Switcher */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const Icon = CAT_ICON[cat.icon] || Wrench;
             const isActive = cat.slug === activeCategory.slug;
             return (
@@ -207,7 +216,18 @@ export default function ServicesPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Large Service Cards List */}
           <div className="lg:col-span-8 space-y-5">
-            {filteredServices.length === 0 ? (
+            {catalogError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-2xl">
+                {catalogError}
+              </div>
+            )}
+            {catalogLoading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="h-56 rounded-3xl bg-white border border-slate-100 animate-pulse" />
+                ))}
+              </div>
+            ) : filteredServices.length === 0 ? (
               <div className="bg-white rounded-3xl border border-slate-100 p-12 text-center space-y-3">
                 <p className="text-base font-bold text-slate-800">
                   لا توجد خدمات مطابقة لبحثك حالياً

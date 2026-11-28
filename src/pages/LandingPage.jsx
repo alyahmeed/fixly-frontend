@@ -19,17 +19,16 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import CategoryCard from '../components/CategoryCard';
 import ServiceCard from '../components/ServiceCard';
-import { CATEGORIES, CITIES } from '../data/categories';
-import { SERVICES } from '../data/services';
+import { CITIES } from '../data/categories';
 import { useFixly } from '../context/FixlyContext';
 
 export default function LandingPage() {
   const navigate = useNavigate();
-  const { addToCart } = useFixly();
+  const { addToCart, categories, services, catalogLoading, catalogError } = useFixly();
   const [selectedDistrict, setSelectedDistrict] = useState('القاهرة - التجمع الخامس');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const featuredServices = SERVICES.filter((s) => s.featured).slice(0, 4);
+  const featuredServices = services.filter((s) => s.featured).slice(0, 4);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -191,10 +190,20 @@ export default function LandingPage() {
               </p>
             </div>
 
+            {catalogError && (
+              <div className="mb-6 bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-xl">
+                {catalogError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {CATEGORIES.map((category) => (
-                <CategoryCard key={category.id} category={category} />
-              ))}
+              {catalogLoading
+                ? [1, 2, 3, 4].map((n) => (
+                    <div key={n} className="h-52 rounded-2xl bg-slate-100 animate-pulse" />
+                  ))
+                : categories.map((category) => (
+                    <CategoryCard key={category.id} category={category} />
+                  ))}
             </div>
           </div>
         </section>
@@ -216,7 +225,7 @@ export default function LandingPage() {
                 to="/services/ac"
                 className="inline-flex items-center gap-1.5 text-sm font-extrabold text-primary hover:text-primary-hover"
               >
-                <span>عرض جميع الخدمات ({SERVICES.length})</span>
+                <span>عرض جميع الخدمات ({services.length})</span>
                 <ArrowLeft className="w-4 h-4" />
               </Link>
             </div>
