@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   BadgeCheck,
   CheckCircle2,
-  Clock,
   Home,
   MessageCircle,
   Search,
@@ -16,6 +15,7 @@ import {
   Wrench,
   Zap,
   Refrigerator,
+  X,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -93,27 +93,46 @@ export default function ServicesPage() {
     }
   };
 
+  const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
   const ActiveIcon = CAT_ICON[activeCategory.icon] || Snowflake;
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface-muted">
+    <div className="min-h-screen flex flex-col bg-surface-muted pb-20 lg:pb-0">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-5">
-          <Link to="/" className="inline-flex items-center gap-1 hover:text-primary">
-            <Home className="w-3.5 h-3.5" />
-            <span>الرئيسية</span>
-          </Link>
-          <span>/</span>
-          <span>الخدمات</span>
-          <span>/</span>
-          <span className="font-bold text-slate-900">{activeCategory.name}</span>
-        </nav>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Compact Header & Breadcrumb */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <nav className="flex items-center gap-2 text-xs text-slate-500 mb-2">
+              <Link to="/" className="inline-flex items-center gap-1 hover:text-primary">
+                <Home className="w-3.5 h-3.5" />
+                <span>الرئيسية</span>
+              </Link>
+              <span>/</span>
+              <span>الخدمات</span>
+              <span>/</span>
+              <span className="font-bold text-slate-900">{activeCategory.name}</span>
+            </nav>
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex items-center gap-2.5">
+              <span className="w-10 h-10 rounded-2xl bg-primary text-white inline-flex items-center justify-center shrink-0">
+                <ActiveIcon className="w-5 h-5" />
+              </span>
+              <span>خدمات {activeCategory.name}</span>
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              اختر الخدمة المناسبة وأضفها لطلبك بأسعار ثابتة وواضحة شاملة الكشف وضمان 30 يوماً
+            </p>
+          </div>
 
-        {/* Category Tabs */}
-        <div className="flex items-center gap-2.5 overflow-x-auto pb-2 mb-5">
+          <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl self-start">
+            <BadgeCheck className="w-4 h-4 shrink-0" />
+            <span>فنيون معتمدون • أسعار محددة مسبقاً</span>
+          </div>
+        </div>
+
+        {/* Category Switcher */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {CATEGORIES.map((cat) => {
             const Icon = CAT_ICON[cat.icon] || Wrench;
             const isActive = cat.slug === activeCategory.slug;
@@ -121,28 +140,32 @@ export default function ServicesPage() {
               <Link
                 key={cat.slug}
                 to={`/services/${cat.slug}`}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
+                className={`flex items-center justify-between gap-2 px-4 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold transition border ${
                   isActive
-                    ? 'bg-primary text-white shadow-sm shadow-primary/25'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:border-primary/40'
+                    ? 'bg-primary border-primary text-white shadow-md shadow-primary/20'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-primary/40'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span>{cat.name}</span>
-                {isActive && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[11px] tabular-nums">
-                    {categoryServices.length}
-                  </span>
-                )}
+                <span className="flex items-center gap-2.5">
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span>{cat.name}</span>
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] tabular-nums ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {cat.serviceCount}
+                </span>
               </Link>
             );
           })}
         </div>
 
         {/* Search & Sub-category Filters */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-3.5 mb-6 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-1 px-2">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <Search className="w-5 h-5 text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchQuery}
@@ -150,6 +173,16 @@ export default function ServicesPage() {
               placeholder={`ابحث في خدمات ${activeCategory.name}...`}
               className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="p-1 text-slate-400 hover:text-slate-600"
+                aria-label="مسح البحث"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -158,7 +191,7 @@ export default function ServicesPage() {
                 key={sub}
                 type="button"
                 onClick={() => setSelectedSub(sub)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
                   selectedSub === sub
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -170,122 +203,51 @@ export default function ServicesPage() {
           </div>
         </div>
 
-        {/* 2-Column Layout */}
+        {/* 2-Column Layout: Large Service Cards + Sticky Summary */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Main Catalog */}
-          <div className="lg:col-span-8 space-y-6">
-            {/* Blue Category Hero */}
-            <div className="bg-gradient-to-l from-primary to-blue-500 rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden shadow-lg shadow-primary/20">
-              <ActiveIcon className="w-40 h-40 text-white/10 absolute -left-6 -bottom-6 pointer-events-none" />
-              <div className="relative z-10 max-w-xl space-y-3">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-bold">
-                  <ActiveIcon className="w-3.5 h-3.5" />
-                  <span>خدمات معتمدة بضمان فيكسلي</span>
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-black">
-                  خدمات {activeCategory.name} الاحترافية
-                </h1>
-                <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
-                  {activeCategory.heroSubtitle}
-                </p>
-                <div className="flex flex-wrap items-center gap-4 pt-2 text-xs font-semibold">
-                  <span className="inline-flex items-center gap-1.5">
-                    <BadgeCheck className="w-4 h-4 text-blue-200" />
-                    فنيون معتمدون ومفحوصون
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-blue-200" />
-                    قطع أصلية بضمان شامل
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-blue-200" />
-                    حضور دقيق في الموعد
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Services Grid Header */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-                  باقات الصيانة والإصلاح الفوري
-                </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-200/70 text-xs font-bold text-slate-700 tabular-nums">
-                  {filteredServices.length} خدمات
-                </span>
-              </div>
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <span className="w-2 h-2 rounded-full bg-accent" />
-                أسعار شفافة محددة مسبقاً شاملة الكشف
-              </span>
-            </div>
-
-            {/* Services Cards */}
+          {/* Large Service Cards List */}
+          <div className="lg:col-span-8 space-y-5">
             {filteredServices.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-100 p-10 text-center text-slate-500 text-sm">
-                لا توجد خدمات مطابقة لبحثك. جرب مسح كلمة البحث أو اختيار قسم آخر.
+              <div className="bg-white rounded-3xl border border-slate-100 p-12 text-center space-y-3">
+                <p className="text-base font-bold text-slate-800">
+                  لا توجد خدمات مطابقة لبحثك حالياً
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedSub('الكل');
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-bold"
+                >
+                  عرض جميع خدمات {activeCategory.name}
+                </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="space-y-5">
                 {filteredServices.map((service) => (
-                  <ServiceCard key={service.id} service={service} />
+                  <ServiceCard key={service.id} service={service} variant="large" />
                 ))}
               </div>
             )}
-
-            {/* 3-Step Guarantee Box */}
-            <div className="bg-white rounded-2xl border border-slate-100 p-6">
-              <h3 className="text-base font-extrabold text-slate-900 mb-4 flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-primary" />
-                <span>كيف تضمن فيكسلي راحتك أثناء الخدمة؟</span>
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {[
-                  {
-                    n: '1',
-                    t: 'عزل تام وحماية لمنزلك',
-                    d: 'استخدام معدات حماية خاصة لمنع اتساخ الجدران أو الأثاث أثناء العمل.',
-                  },
-                  {
-                    n: '2',
-                    t: 'فحص ومعايرة دقيقة',
-                    d: 'يتم اختبار كفاءة الجهاز بالأجهزة الرقمية قبل وبعد الخدمة للتأكد من الجودة.',
-                  },
-                  {
-                    n: '3',
-                    t: 'ضمان 30 يوماً معتمد',
-                    d: 'إذا واجهت أي مشكلة بعد الزيارة نرسل الفني لإعادة الفحص مجاناً.',
-                  },
-                ].map((step) => (
-                  <div key={step.n} className="bg-surface-muted rounded-xl p-4">
-                    <span className="inline-flex w-7 h-7 rounded-lg bg-primary-subtle text-primary font-black text-xs items-center justify-center mb-2 tabular-nums">
-                      {step.n}
-                    </span>
-                    <h4 className="text-sm font-bold text-slate-900 mb-1">{step.t}</h4>
-                    <p className="text-xs text-slate-500 leading-relaxed">{step.d}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
 
           {/* Sticky Order Summary Sidebar */}
           <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
-            <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-4">
+            <div className="bg-white rounded-3xl border border-slate-100 p-5 sm:p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <ShoppingBag className="w-5 h-5 text-primary" />
                   <h2 className="text-base font-extrabold text-slate-900">ملخص الطلب</h2>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-primary-subtle text-primary text-xs font-bold tabular-nums">
-                  {cart.reduce((s, i) => s + i.quantity, 0)} خدمات مختارة
+                  {totalItems} خدمات مختارة
                 </span>
               </div>
 
               {cart.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-6">
-                  لم تختر أي خدمة بعد. أضف خدمة من القائمة للبدء.
+                  لم تختر أي خدمة بعد. اضغط «إضافة للطلب» على الخدمة المطلوبة.
                 </p>
               ) : (
                 <div className="space-y-3 max-h-60 overflow-y-auto pl-1">
@@ -346,7 +308,7 @@ export default function ServicesPage() {
                   <div className="flex items-center justify-between bg-emerald-50 text-emerald-700 px-3 py-2 rounded-xl text-xs font-bold">
                     <span className="inline-flex items-center gap-1.5">
                       <Tag className="w-3.5 h-3.5" />
-                      تم تطبيق الكوبون ({promo.code}) بنجاح
+                      تم تطبيق الكوبون ({promo.code})
                     </span>
                     <button
                       type="button"
@@ -389,7 +351,7 @@ export default function ServicesPage() {
 
               <Link
                 to="/booking"
-                className={`w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-xl font-extrabold text-sm transition shadow-md ${
+                className={`w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-2xl font-extrabold text-sm transition shadow-md ${
                   cart.length === 0
                     ? 'bg-slate-200 text-slate-400 pointer-events-none'
                     : 'bg-primary hover:bg-primary-hover text-white shadow-primary/25'
@@ -406,12 +368,11 @@ export default function ServicesPage() {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                  <span>دفع آمن ومرن: ادفع نقداً أو بالبطاقة بعد إتمام العمل ورضاك</span>
+                  <span>دفع آمن ومرن: ادفع نقداً أو بالبطاقة بعد إتمام العمل</span>
                 </li>
               </ul>
             </div>
 
-            {/* Support Card */}
             <div className="bg-white rounded-2xl border border-slate-100 p-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
@@ -432,6 +393,23 @@ export default function ServicesPage() {
           </aside>
         </div>
       </main>
+
+      {/* Mobile Sticky Bottom Bar */}
+      {cart.length > 0 && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex items-center justify-between gap-3 shadow-lg">
+          <div>
+            <p className="text-[11px] text-slate-500 tabular-nums">{totalItems} خدمات مختارة</p>
+            <p className="text-base font-black text-primary tabular-nums">{total} ج.م</p>
+          </div>
+          <Link
+            to="/booking"
+            className="inline-flex items-center gap-2 bg-primary text-white text-sm font-extrabold px-5 py-3 rounded-xl shadow-sm"
+          >
+            <span>متابعة للحجز</span>
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+        </div>
+      )}
 
       <Footer />
     </div>
