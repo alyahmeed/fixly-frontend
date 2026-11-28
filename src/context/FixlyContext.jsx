@@ -3,6 +3,7 @@ import { SERVICES } from '../data/services';
 import { PROMO_CODES } from '../data/categories';
 import { bookingsApi } from '../services/bookingsApi';
 import { techniciansApi } from '../services/techniciansApi';
+import { authApi } from '../services/authApi';
 
 const FixlyContext = createContext(null);
 
@@ -16,6 +17,7 @@ export function FixlyProvider({ children }) {
   const [promo, setPromo] = useState(PROMO_CODES.FIX15);
   const [bookings, setBookings] = useState([]);
   const [technicians, setTechnicians] = useState([]);
+  const [user, setUser] = useState(() => authApi.getCurrentUser());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -121,6 +123,23 @@ export function FixlyProvider({ children }) {
     setBookings(fresh);
   };
 
+  const login = async (credentials) => {
+    const loggedIn = await authApi.login(credentials);
+    setUser(loggedIn);
+    return loggedIn;
+  };
+
+  const register = async (payload) => {
+    const registered = await authApi.register(payload);
+    setUser(registered);
+    return registered;
+  };
+
+  const logout = async () => {
+    await authApi.logout();
+    setUser(null);
+  };
+
   const value = {
     cart,
     promo,
@@ -129,6 +148,7 @@ export function FixlyProvider({ children }) {
     total,
     bookings,
     technicians,
+    user,
     loading,
     addToCart,
     updateCartQuantity,
@@ -142,6 +162,9 @@ export function FixlyProvider({ children }) {
     updateOrderStatus,
     submitRating,
     resetDemoData,
+    login,
+    register,
+    logout,
   };
 
   return <FixlyContext.Provider value={value}>{children}</FixlyContext.Provider>;

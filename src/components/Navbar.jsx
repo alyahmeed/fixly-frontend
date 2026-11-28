@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, ShoppingBag, User, Wrench, X } from 'lucide-react';
+import { LogOut, Menu, ShoppingBag, User, Wrench, X } from 'lucide-react';
 import { useFixly } from '../context/FixlyContext';
 
 export default function Navbar() {
-  const { cart } = useFixly();
+  const { cart, user, logout } = useFixly();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -72,6 +72,29 @@ export default function Navbar() {
                 </span>
               )}
             </Link>
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-2 rounded-xl">
+                  {user.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
+                  title="تسجيل الخروج"
+                  aria-label="تسجيل الخروج"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <Link
+                to="/login"
+                className="text-sm font-bold text-slate-700 hover:text-primary px-3 py-2 rounded-xl hover:bg-slate-50 transition"
+              >
+                تسجيل الدخول
+              </Link>
+            )}
             <Link
               to="/booking"
               className="bg-primary hover:bg-primary-hover text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-sm shadow-primary/20 transition"
@@ -79,7 +102,7 @@ export default function Navbar() {
               احجز خدمة الآن
             </Link>
             <Link
-              to="/my-orders"
+              to={user ? '/my-orders' : '/login'}
               className="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center hover:bg-primary-hover transition"
               aria-label="حسابي"
             >
@@ -136,6 +159,26 @@ export default function Navbar() {
             >
               تطبيق الفني
             </Link>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  setMobileOpen(false);
+                }}
+                className="px-3 py-2 rounded-lg text-sm font-semibold text-rose-600 hover:bg-rose-50 text-right"
+              >
+                تسجيل الخروج ({user.name})
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                onClick={() => setMobileOpen(false)}
+                className="px-3 py-2 rounded-lg text-sm font-semibold text-primary hover:bg-primary-subtle"
+              >
+                تسجيل الدخول / حساب جديد
+              </Link>
+            )}
             <Link
               to="/booking"
               onClick={() => setMobileOpen(false)}

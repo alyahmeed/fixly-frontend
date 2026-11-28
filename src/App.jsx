@@ -7,6 +7,7 @@ import ConfirmationPage from './pages/ConfirmationPage';
 import MyOrdersPage from './pages/MyOrdersPage';
 import AdminOrdersPage from './pages/AdminOrdersPage';
 import TechnicianPage from './pages/TechnicianPage';
+import AuthPage from './pages/AuthPage';
 
 export default function App() {
   return (
@@ -21,6 +22,8 @@ export default function App() {
           <Route path="/my-orders" element={<MyOrdersPage />} />
           <Route path="/admin/orders" element={<AdminOrdersPage />} />
           <Route path="/technician" element={<TechnicianPage />} />
+          <Route path="/login" element={<AuthPage initialMode="login" />} />
+          <Route path="/register" element={<AuthPage initialMode="register" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
