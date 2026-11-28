@@ -222,13 +222,23 @@ export default function AdminOrdersPage() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('users')}
+              onClick={() => setTab('customers')}
               className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
-                tab === 'users' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                tab === 'customers' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
               <Users className="w-4 h-4" />
-              <span>المستخدمون والفنيون</span>
+              <span>العملاء</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('technicians')}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
+                tab === 'technicians' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              <span>الفنيون</span>
             </button>
           </nav>
         </div>
@@ -483,10 +493,13 @@ export default function AdminOrdersPage() {
                 </table>
               </div>
             </div>
-          ) : (
+          ) : tab === 'customers' ? (
             <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-slate-100">
-                <h2 className="text-base font-extrabold text-slate-900">إدارة المستخدمين والفنيين</h2>
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="text-base font-extrabold text-slate-900">إدارة العملاء</h2>
+                <span className="px-2.5 py-1 rounded-full bg-primary-subtle text-primary text-xs font-bold tabular-nums">
+                  {users.filter((u) => u.role === 'customer').length} عميل
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-xs sm:text-sm">
@@ -495,29 +508,28 @@ export default function AdminOrdersPage() {
                       <th className="py-3.5 px-4">الاسم</th>
                       <th className="py-3.5 px-4">البريد الإلكتروني</th>
                       <th className="py-3.5 px-4">الهاتف</th>
-                      <th className="py-3.5 px-4">الدور</th>
                       <th className="py-3.5 px-4">الحالة</th>
                       <th className="py-3.5 px-4">الإجراء</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {users.map((u) => (
-                      <tr key={u._id} className="hover:bg-slate-50/70">
-                        <td className="py-3.5 px-4 font-bold text-slate-900">{u.name}</td>
-                        <td className="py-3.5 px-4 text-slate-600" dir="ltr">{u.email}</td>
-                        <td className="py-3.5 px-4 text-slate-600 tabular-nums" dir="ltr">{u.phone}</td>
-                        <td className="py-3.5 px-4 font-bold text-primary">{u.role}</td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                              u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                            }`}
-                          >
-                            {u.isActive ? 'نشط' : 'موقوف'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          {u._id !== user?.id && (
+                    {users
+                      .filter((u) => u.role === 'customer')
+                      .map((u) => (
+                        <tr key={u._id} className="hover:bg-slate-50/70">
+                          <td className="py-3.5 px-4 font-bold text-slate-900">{u.name}</td>
+                          <td className="py-3.5 px-4 text-slate-600" dir="ltr">{u.email}</td>
+                          <td className="py-3.5 px-4 text-slate-600 tabular-nums" dir="ltr">{u.phone}</td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {u.isActive ? 'نشط' : 'موقوف'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4">
                             <button
                               type="button"
                               onClick={() => handleToggleUser(u)}
@@ -525,10 +537,69 @@ export default function AdminOrdersPage() {
                             >
                               {u.isActive ? 'إيقاف' : 'تفعيل'}
                             </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="text-base font-extrabold text-slate-900">إدارة الفنيين المعتمدين</h2>
+                <span className="px-2.5 py-1 rounded-full bg-accent-soft text-accent-hover text-xs font-bold tabular-nums">
+                  {users.filter((u) => u.role === 'technician').length} فني
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs sm:text-sm">
+                  <thead className="bg-slate-50 text-slate-500 font-bold">
+                    <tr>
+                      <th className="py-3.5 px-4">الفني</th>
+                      <th className="py-3.5 px-4">التخصص</th>
+                      <th className="py-3.5 px-4">التقييم</th>
+                      <th className="py-3.5 px-4">الهاتف</th>
+                      <th className="py-3.5 px-4">البريد الإلكتروني</th>
+                      <th className="py-3.5 px-4">الحالة</th>
+                      <th className="py-3.5 px-4">الإجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {users
+                      .filter((u) => u.role === 'technician')
+                      .map((u) => (
+                        <tr key={u._id} className="hover:bg-slate-50/70">
+                          <td className="py-3.5 px-4 font-bold text-slate-900">{u.name}</td>
+                          <td className="py-3.5 px-4 text-slate-600">{u.specialty || 'فني معتمد'}</td>
+                          <td className="py-3.5 px-4 font-bold text-amber-600 tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                              {u.rating || 4.9}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 tabular-nums" dir="ltr">{u.phone}</td>
+                          <td className="py-3.5 px-4 text-slate-600" dir="ltr">{u.email}</td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {u.isActive ? 'نشط' : 'موقوف'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleUser(u)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                            >
+                              {u.isActive ? 'إيقاف' : 'تفعيل'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
