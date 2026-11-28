@@ -23,7 +23,7 @@ function sanitizeUser(user) {
 
 export async function register(req, res, next) {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password, role, specialty } = req.body;
 
     if (!name?.trim() || !email?.trim() || !phone?.trim() || !password) {
       return res.status(400).json({ message: 'يرجى تعبئة الاسم والبريد الإلكتروني ورقم الهاتف وكلمة المرور' });
@@ -39,13 +39,15 @@ export async function register(req, res, next) {
       return res.status(409).json({ message: 'البريد الإلكتروني مسجل بالفعل' });
     }
 
+    const allowedRole = role === 'technician' ? 'technician' : 'customer';
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
       phone: phone.trim(),
       passwordHash,
-      role: 'customer',
+      role: allowedRole,
+      specialty: allowedRole === 'technician' ? (specialty?.trim() || 'فني صيانة معتمد') : '',
     });
 
     const token = signToken(user);

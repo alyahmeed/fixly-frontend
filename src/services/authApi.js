@@ -5,10 +5,10 @@ export const authApi = {
     return getStoredToken();
   },
 
-  async register({ name, email, phone, password }) {
+  async register({ name, email, phone, password, role, specialty }) {
     const data = await apiRequest('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, phone, password }),
+      body: JSON.stringify({ name, email, phone, password, role, specialty }),
     });
     setStoredToken(data.token);
     return data.user;

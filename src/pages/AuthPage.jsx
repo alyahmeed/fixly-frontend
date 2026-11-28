@@ -9,6 +9,7 @@ import {
   Lock,
   Mail,
   Phone,
+  Shield,
   ShieldCheck,
   User,
   Wrench,
@@ -39,6 +40,8 @@ export default function AuthPage({ initialMode = 'login' }) {
   const [password, setPassword] = useState('');
 
   // Register fields
+  const [regRole, setRegRole] = useState('customer');
+  const [specialty, setSpecialty] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -50,17 +53,11 @@ export default function AuthPage({ initialMode = 'login' }) {
     setError('');
   }, [initialMode]);
 
-  const handleLoginSubmit = async (e) => {
-    e.preventDefault();
+  const performLogin = async (loginEmail, loginPassword) => {
     setError('');
-    if (!email.trim() || !password) {
-      setError('يرجى إدخال البريد الإلكتروني وكلمة المرور.');
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const loggedInUser = await login({ email: email.trim(), password });
+      const loggedInUser = await login({ email: loginEmail.trim(), password: loginPassword });
       const target = getRedirectForRole(loggedInUser.role, location.state?.from);
       navigate(target, { replace: true });
     } catch (err) {
@@ -68,6 +65,15 @@ export default function AuthPage({ initialMode = 'login' }) {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleLoginSubmit = async (e) => {
+    e.preventDefault();
+    if (!email.trim() || !password) {
+      setError('يرجى إدخال البريد الإلكتروني وكلمة المرور.');
+      return;
+    }
+    await performLogin(email, password);
   };
 
   const handleRegisterSubmit = async (e) => {
@@ -93,6 +99,8 @@ export default function AuthPage({ initialMode = 'login' }) {
         phone: phone.trim(),
         email: regEmail.trim(),
         password: regPassword,
+        role: regRole,
+        specialty: regRole === 'technician' ? specialty.trim() : undefined,
       });
       const target = getRedirectForRole(registeredUser.role, location.state?.from);
       navigate(target, { replace: true });
@@ -117,8 +125,8 @@ export default function AuthPage({ initialMode = 'login' }) {
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 {mode === 'login'
-                  ? 'أهلاً بعودتك إلى فيكسلي! سجّل دخولك لمتابعة طلباتك.'
-                  : 'أنشئ حسابك كعميل واحجز فنيك المعتمد في أقل من دقيقة.'}
+                  ? 'سجّل دخولك كعميل، فني معتمد، أو مدير عمليات.'
+                  : 'أنشئ حسابك كعميل أو فني معتمد وابدأ فوراً.'}
               </p>
             </div>
 
@@ -160,68 +168,127 @@ export default function AuthPage({ initialMode = 'login' }) {
             )}
 
             {mode === 'login' ? (
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    البريد الإلكتروني
-                  </label>
-                  <div className="relative flex items-center">
-                    <Mail className="w-4 h-4 text-slate-400 absolute right-3.5" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      dir="ltr"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-10 pl-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                    />
+              <div className="space-y-5">
+                <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      البريد الإلكتروني
+                    </label>
+                    <div className="relative flex items-center">
+                      <Mail className="w-4 h-4 text-slate-400 absolute right-3.5" />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@example.com"
+                        dir="ltr"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-10 pl-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    كلمة المرور
-                  </label>
-                  <div className="relative flex items-center">
-                    <Lock className="w-4 h-4 text-slate-400 absolute right-3.5" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-10 pl-10 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                    />
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      كلمة المرور
+                    </label>
+                    <div className="relative flex items-center">
+                      <Lock className="w-4 h-4 text-slate-400 absolute right-3.5" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pr-10 pl-10 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute left-3.5 text-slate-400 hover:text-slate-600"
+                        aria-label="إظهار أو إخفاء كلمة المرور"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-primary/25 transition"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>جاري تسجيل الدخول...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>دخول إلى حسابي</span>
+                        <ArrowLeft className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Quick Access for Admin & Technician */}
+                <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                  <p className="text-xs font-bold text-slate-500">
+                    دخول سريع لتجربة لوحة الإدارة وتطبيق الفني:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute left-3.5 text-slate-400 hover:text-slate-600"
-                      aria-label="إظهار أو إخفاء كلمة المرور"
+                      disabled={submitting}
+                      onClick={() => performLogin('admin@fixly.eg', 'Admin@123')}
+                      className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-primary/25 bg-primary-subtle/60 hover:bg-primary-subtle text-primary text-xs font-extrabold transition"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      <Shield className="w-4 h-4" />
+                      <span>دخول كإدارة (Admin)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => performLogin('karim@fixly.eg', 'Tech@123')}
+                      className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-accent/25 bg-accent-soft/60 hover:bg-accent-soft text-accent-hover text-xs font-extrabold transition"
+                    >
+                      <Wrench className="w-4 h-4" />
+                      <span>دخول كفني (م. كريم)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleRegisterSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    نوع الحساب
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setRegRole('customer')}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border transition ${
+                        regRole === 'customer'
+                          ? 'bg-primary-subtle border-primary text-primary'
+                          : 'bg-white border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      عميل (حجز صيانة)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRegRole('technician')}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border transition ${
+                        regRole === 'technician'
+                          ? 'bg-accent-soft border-accent text-accent-hover'
+                          : 'bg-white border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      فني معتمد (تنفيذ زيارات)
                     </button>
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md shadow-primary/25 transition"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>جاري تسجيل الدخول...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>دخول إلى حسابي</span>
-                      <ArrowLeft className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleRegisterSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     الاسم بالكامل *
@@ -237,6 +304,21 @@ export default function AuthPage({ initialMode = 'login' }) {
                     />
                   </div>
                 </div>
+
+                {regRole === 'technician' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      التخصص المهني
+                    </label>
+                    <input
+                      type="text"
+                      value={specialty}
+                      onChange={(e) => setSpecialty(e.target.value)}
+                      placeholder="مثال: فني تكييف وتبريد معتمد"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    />
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>

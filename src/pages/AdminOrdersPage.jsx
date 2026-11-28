@@ -7,8 +7,11 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  Plus,
+  RefreshCw,
   Search,
   Star,
+  Trash2,
   UserCheck,
   Users,
   Wallet,
@@ -29,7 +32,7 @@ const STATUS_META = {
 };
 
 export default function AdminOrdersPage() {
-  const { user, logout } = useFixly();
+  const { user, logout, categories } = useFixly();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState('orders');
@@ -37,6 +40,7 @@ export default function AdminOrdersPage() {
   const [stats, setStats] = useState(null);
   const [technicians, setTechnicians] = useState([]);
   const [users, setUsers] = useState([]);
+  const [adminServices, setAdminServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -46,19 +50,32 @@ export default function AdminOrdersPage() {
   const [selectedTechId, setSelectedTechId] = useState('');
   const [assigning, setAssigning] = useState(false);
 
+  // Add service modal
+  const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [newService, setNewService] = useState({
+    name: '',
+    category: '',
+    price: '',
+    duration: '45 دقيقة',
+    description: '',
+  });
+  const [savingService, setSavingService] = useState(false);
+
   const loadData = async () => {
     setLoading(true);
     setError('');
     try {
-      const [ordersData, statsData, allUsers] = await Promise.all([
+      const [ordersData, statsData, allUsers, servicesData] = await Promise.all([
         adminApi.getBookings({ status: statusFilter, q: searchQuery }),
         adminApi.getStats(),
         adminApi.getUsers(),
+        adminApi.getServices(),
       ]);
       setBookings(ordersData);
       setStats(statsData);
       setUsers(allUsers);
       setTechnicians(allUsers.filter((u) => u.role === 'technician' && u.isActive));
+      setAdminServices(servicesData);
     } catch (err) {
       setError(err.message || 'تعذر تحميل بيانات لوحة الإدارة');
     } finally {
@@ -100,14 +117,57 @@ export default function AdminOrdersPage() {
   const handleToggleUser = async (targetUser) => {
     try {
       const updated = await adminApi.toggleUserStatus(targetUser._id, !targetUser.isActive);
-      setUsers((prev) => prev.map((u) => (u._id === updated._id ? updated : u)));
-      setTechnicians((prev) =>
-        users
-          .map((u) => (u._id === updated._id ? updated : u))
-          .filter((u) => u.role === 'technician' && u.isActive)
-      );
+      const nextUsers = users.map((u) => (u._id === updated._id ? updated : u));
+      setUsers(nextUsers);
+      setTechnicians(nextUsers.filter((u) => u.role === 'technician' && u.isActive));
     } catch (err) {
       setError(err.message || 'تعذر تحديث حالة المستخدم');
+    }
+  };
+
+  const handleCreateService = async (e) => {
+    e.preventDefault();
+    if (!newService.name.trim() || !newService.price) return;
+    setSavingService(true);
+    setError('');
+    try {
+      const catId = newService.category || categories[0]?.id;
+      await adminApi.createService({
+        name: newService.name.trim(),
+        category: catId,
+        price: Number(newService.price),
+        duration: newService.duration.trim() || '45 دقيقة',
+        description: newService.description.trim(),
+        available: true,
+      });
+      setServiceModalOpen(false);
+      setNewService({ name: '', category: '', price: '', duration: '45 دقيقة', description: '' });
+      const fresh = await adminApi.getServices();
+      setAdminServices(fresh);
+    } catch (err) {
+      setError(err.message || 'تعذر إضافة الخدمة');
+    } finally {
+      setSavingService(false);
+    }
+  };
+
+  const handleToggleServiceAvailable = async (service) => {
+    try {
+      const updated = await adminApi.updateService(service._id, { available: !service.available });
+      setAdminServices((prev) =>
+        prev.map((s) => (s._id === updated._id ? { ...s, available: updated.available } : s))
+      );
+    } catch (err) {
+      setError(err.message || 'تعذر تحديث حالة الخدمة');
+    }
+  };
+
+  const handleDeleteService = async (id) => {
+    try {
+      await adminApi.deleteService(id);
+      setAdminServices((prev) => prev.filter((s) => s._id !== id));
+    } catch (err) {
+      setError(err.message || 'تعذر حذف الخدمة');
     }
   };
 
@@ -126,9 +186,17 @@ export default function AdminOrdersPage() {
                 <p className="text-[11px] text-slate-400">لوحة الإدارة</p>
               </div>
             </Link>
-            <span className="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent-hover text-[11px] font-bold">
-              Admin
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+              className="lg:hidden p-2 rounded-lg text-rose-600 hover:bg-rose-50"
+              aria-label="تسجيل الخروج"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
 
           <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto">
@@ -144,6 +212,16 @@ export default function AdminOrdersPage() {
             </button>
             <button
               type="button"
+              onClick={() => setTab('services')}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
+                tab === 'services' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Wrench className="w-4 h-4" />
+              <span>الخدمات والأسعار</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setTab('users')}
               className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap ${
                 tab === 'users' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
@@ -152,13 +230,6 @@ export default function AdminOrdersPage() {
               <Users className="w-4 h-4" />
               <span>المستخدمون والفنيون</span>
             </button>
-            <Link
-              to="/services/ac"
-              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-50 whitespace-nowrap"
-            >
-              <Wrench className="w-4 h-4" />
-              <span>كتالوج الخدمات</span>
-            </Link>
           </nav>
         </div>
 
@@ -198,10 +269,20 @@ export default function AdminOrdersPage() {
             />
           </form>
 
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            متصل بالخادم
-          </span>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={loadData}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>تحديث</span>
+            </button>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              متصل بالخادم
+            </span>
+          </div>
         </header>
 
         <main className="p-4 sm:p-6 space-y-6">
@@ -339,6 +420,65 @@ export default function AdminOrdersPage() {
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : tab === 'services' ? (
+            <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                <h2 className="text-base font-extrabold text-slate-900">إدارة الخدمات والأسعار</h2>
+                <button
+                  type="button"
+                  onClick={() => setServiceModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>إضافة خدمة</span>
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs sm:text-sm">
+                  <thead className="bg-slate-50 text-slate-500 font-bold">
+                    <tr>
+                      <th className="py-3.5 px-4">الخدمة</th>
+                      <th className="py-3.5 px-4">القسم</th>
+                      <th className="py-3.5 px-4">السعر</th>
+                      <th className="py-3.5 px-4">المدة</th>
+                      <th className="py-3.5 px-4">التوفر</th>
+                      <th className="py-3.5 px-4">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {adminServices.map((srv) => (
+                      <tr key={srv._id} className="hover:bg-slate-50/70">
+                        <td className="py-3.5 px-4 font-bold text-slate-900">{srv.name}</td>
+                        <td className="py-3.5 px-4 text-slate-600">{srv.category?.name || '-'}</td>
+                        <td className="py-3.5 px-4 font-black text-primary tabular-nums">{srv.price} ج.م</td>
+                        <td className="py-3.5 px-4 text-slate-600">{srv.duration}</td>
+                        <td className="py-3.5 px-4">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleServiceAvailable(srv)}
+                            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                              srv.available ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {srv.available ? 'متاحة' : 'متوقفة'}
+                          </button>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteService(srv._id)}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                            aria-label="حذف الخدمة"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -493,6 +633,90 @@ export default function AdminOrdersPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Add Service Modal */}
+      {serviceModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateService}
+            className="bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-extrabold text-slate-900">إضافة خدمة جديدة</h3>
+              <button type="button" onClick={() => setServiceModalOpen(false)}>
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">اسم الخدمة *</label>
+              <input
+                type="text"
+                required
+                value={newService.name}
+                onChange={(e) => setNewService((p) => ({ ...p, name: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">القسم *</label>
+                <select
+                  value={newService.category || categories[0]?.id || ''}
+                  onChange={(e) => setNewService((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">السعر (ج.م) *</label>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  value={newService.price}
+                  onChange={(e) => setNewService((p) => ({ ...p, price: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">المدة</label>
+              <input
+                type="text"
+                value={newService.duration}
+                onChange={(e) => setNewService((p) => ({ ...p, duration: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">الوصف</label>
+              <textarea
+                rows={2}
+                value={newService.description}
+                onChange={(e) => setNewService((p) => ({ ...p, description: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingService}
+              className="w-full py-3 rounded-xl bg-primary text-white text-sm font-extrabold"
+            >
+              {savingService ? 'جاري الحفظ...' : 'حفظ الخدمة'}
+            </button>
+          </form>
         </div>
       )}
     </div>

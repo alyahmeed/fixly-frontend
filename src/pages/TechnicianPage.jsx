@@ -10,6 +10,7 @@ import {
   LogOut,
   MapPin,
   Phone,
+  RefreshCw,
   Snowflake,
   Star,
   User,
@@ -30,38 +31,50 @@ export default function TechnicianPage() {
   const navigate = useNavigate();
 
   const [visits, setVisits] = useState([]);
+  const [selectedVisitId, setSelectedVisitId] = useState(null);
+  const [filter, setFilter] = useState('active');
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    async function loadVisits() {
-      setLoading(true);
-      setError('');
-      try {
-        const list = await techniciansApi.getAssignedVisits();
-        if (active) setVisits(list);
-      } catch (err) {
-        if (active) setError(err.message || 'تعذر تحميل الزيارات المسندة');
-      } finally {
-        if (active) setLoading(false);
-      }
+  const loadVisits = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const list = await techniciansApi.getAssignedVisits();
+      setVisits(list);
+    } catch (err) {
+      setError(err.message || 'تعذر تحميل الزيارات المسندة');
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadVisits();
-    return () => {
-      active = false;
-    };
   }, []);
 
-  const activeVisit = useMemo(
-    () => visits.find((v) => v.status !== 'completed' && v.status !== 'cancelled') || visits[0] || null,
-    [visits]
-  );
+  const filteredVisits = useMemo(() => {
+    if (filter === 'active') {
+      return visits.filter((v) => !['completed', 'cancelled'].includes(v.status));
+    }
+    if (filter === 'completed') {
+      return visits.filter((v) => v.status === 'completed');
+    }
+    return visits;
+  }, [visits, filter]);
 
-  const upcomingVisits = useMemo(
-    () => visits.filter((v) => v._id !== activeVisit?._id),
-    [visits, activeVisit]
+  const activeVisit = useMemo(() => {
+    if (selectedVisitId) {
+      const found = filteredVisits.find((v) => v._id === selectedVisitId);
+      if (found) return found;
+    }
+    return filteredVisits[0] || null;
+  }, [filteredVisits, selectedVisitId]);
+
+  const otherVisits = useMemo(
+    () => filteredVisits.filter((v) => v._id !== activeVisit?._id),
+    [filteredVisits, activeVisit]
   );
 
   const currentStep = useMemo(() => {
@@ -100,17 +113,27 @@ export default function TechnicianPage() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              logout();
-              navigate('/login');
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 px-3 py-1.5 rounded-xl transition"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>خروج</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadVisits}
+              className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 hover:text-primary"
+              aria-label="تحديث الزيارات"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+              className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl transition"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>خروج</span>
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 space-y-5">
@@ -140,6 +163,26 @@ export default function TechnicianPage() {
             </div>
           </section>
 
+          {/* Filter Tabs */}
+          <div className="grid grid-cols-3 bg-white border border-slate-200 rounded-2xl p-1 gap-1">
+            {[
+              { key: 'active', label: 'النشطة' },
+              { key: 'completed', label: 'المكتملة' },
+              { key: 'all', label: 'الكل' },
+            ].map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setFilter(t.key)}
+                className={`py-2 rounded-xl text-xs font-extrabold transition ${
+                  filter === t.key ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
           {error && (
             <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold px-4 py-3 rounded-2xl">
               {error}
@@ -156,7 +199,7 @@ export default function TechnicianPage() {
               <div className="bg-accent text-white px-4 py-2.5 flex items-center justify-between">
                 <span className="text-xs font-extrabold flex items-center gap-1.5">
                   <MapPin className="w-4 h-4" />
-                  الزيارة الحالية
+                  الزيارة قيد المتابعة
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-black tabular-nums" dir="ltr">
                   #{activeVisit.orderNumber}
@@ -264,20 +307,21 @@ export default function TechnicianPage() {
             </section>
           ) : (
             <div className="bg-white rounded-3xl border border-slate-100 p-10 text-center text-sm text-slate-500">
-              لا توجد زيارات مسندة إليك حالياً.
+              لا توجد زيارات في هذا التصنيف حالياً.
             </div>
           )}
 
-          {upcomingVisits.length > 0 && (
+          {otherVisits.length > 0 && (
             <section className="space-y-3">
               <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-primary" />
-                <span>باقي الزيارات ({upcomingVisits.length})</span>
+                <span>زيارات أخرى ({otherVisits.length})</span>
               </h3>
-              {upcomingVisits.map((visit) => (
+              {otherVisits.map((visit) => (
                 <div
                   key={visit._id}
-                  className="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm flex items-center justify-between gap-3"
+                  onClick={() => setSelectedVisitId(visit._id)}
+                  className="bg-white rounded-2xl border border-slate-100 hover:border-primary/40 cursor-pointer p-4 shadow-sm flex items-center justify-between gap-3 transition"
                 >
                   <div>
                     <p className="text-xs font-black text-primary tabular-nums" dir="ltr">
@@ -290,6 +334,7 @@ export default function TechnicianPage() {
                   </div>
                   <Link
                     to={`/confirmation/${visit.orderNumber}`}
+                    onClick={(e) => e.stopPropagation()}
                     className="px-3 py-1.5 rounded-xl bg-primary-subtle text-primary text-xs font-bold shrink-0"
                   >
                     التفاصيل
