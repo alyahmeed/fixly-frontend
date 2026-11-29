@@ -1,78 +1,76 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { PROMO_CODES } from '../data/categories';
-import { authApi } from '../services/authApi';
-import { servicesApi } from '../services/servicesApi';
+import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { fixlyApi } from '../services/api';
+import { CATEGORIES } from '../data/categories';
+import { SERVICES } from '../data/services';
+import { TECHNICIANS } from '../data/technicians';
 
 const FixlyContext = createContext(null);
 
-export function FixlyProvider({ children }) {
-  const [cart, setCart] = useState([]);
-  const [promo, setPromo] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [services, setServices] = useState([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState('');
+const VALID_COUPONS = {
+  FIX15: { code: 'FIX15', discount: 100, label: 'خصم بقيمة 100 ج.م على الطلب' },
+  FIXLY10: { code: 'FIXLY10', discount: 50, label: 'خصم بقيمة 50 ج.م على الطلب' },
+};
 
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+export function FixlyProvider({ children }) {
+  const [cart, setCart] = useState(() => fixlyApi.getCart());
+  const [coupon, setCoupon] = useState(() => fixlyApi.getCoupon());
+  const [city, setCityState] = useState(() => fixlyApi.getCity());
+  const [bookings, setBookings] = useState([]);
+  const [loadingBookings, setLoadingBookings] = useState(true);
+
+  const refreshBookings = useCallback(async () => {
+    setLoadingBookings(true);
+    const data = await fixlyApi.getBookings();
+    setBookings(data);
+    setLoadingBookings(false);
+  }, []);
 
   useEffect(() => {
-    let active = true;
+    refreshBookings();
+  }, [refreshBookings]);
 
-    async function loadAppInit() {
-      try {
-        const [cats, servs] = await Promise.all([
-          servicesApi.getCategories(),
-          servicesApi.getServices(),
-        ]);
-        if (active) {
-          setCategories(cats);
-          setServices(servs);
-          setCatalogError('');
-        }
-      } catch (err) {
-        if (active) {
-          setCatalogError(err.message || 'تعذر تحميل الخدمات من الخادم');
-        }
-      } finally {
-        if (active) setCatalogLoading(false);
-      }
+  useEffect(() => {
+    fixlyApi.saveCart(cart);
+  }, [cart]);
 
-      try {
-        const currentUser = await authApi.me();
-        if (active) setUser(currentUser);
-      } catch {
-        if (active) setUser(null);
-      } finally {
-        if (active) setAuthLoading(false);
-      }
-    }
+  useEffect(() => {
+    fixlyApi.saveCoupon(coupon);
+  }, [coupon]);
 
-    loadAppInit();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const setCity = (nextCity) => {
+    setCityState(nextCity);
+    fixlyApi.saveCity(nextCity);
+  };
 
   const addToCart = (service) => {
     setCart((prev) => {
-      const existing = prev.find((item) => item.service.id === service.id);
+      const existing = prev.find((item) => item.serviceId === service.id);
       if (existing) {
         return prev.map((item) =>
-          item.service.id === service.id
+          item.serviceId === service.id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
-      return [...prev, { service, quantity: 1 }];
+      return [
+        ...prev,
+        {
+          serviceId: service.id,
+          title: service.title,
+          price: service.price,
+          category: service.category,
+          duration: service.duration,
+          quantity: 1,
+        },
+      ];
     });
   };
 
-  const updateCartQuantity = (serviceId, delta) => {
+  const updateCartQty = (serviceId, delta) => {
     setCart((prev) =>
       prev
         .map((item) =>
-          item.service.id === serviceId
+          item.serviceId === serviceId
             ? { ...item, quantity: item.quantity + delta }
             : item
         )
@@ -81,71 +79,87 @@ export function FixlyProvider({ children }) {
   };
 
   const removeFromCart = (serviceId) => {
-    setCart((prev) => prev.filter((item) => item.service.id !== serviceId));
+    setCart((prev) => prev.filter((item) => item.serviceId !== serviceId));
   };
 
   const clearCart = () => {
     setCart([]);
-    setPromo(null);
+    setCoupon(null);
   };
 
-  const applyPromoCode = (code) => {
-    const found = PROMO_CODES[code.trim().toUpperCase()];
-    if (found) {
-      setPromo(found);
-      return { ok: true, promo: found };
+  const applyCoupon = (rawCode) => {
+    const code = (rawCode || '').trim().toUpperCase();
+    if (!code) return { ok: false, message: 'يرجى إدخال كود الخصم' };
+    const matched = VALID_COUPONS[code];
+    if (!matched) {
+      return { ok: false, message: 'كود الخصم غير صالح (جرّب FIX15)' };
     }
-    return { ok: false };
+    setCoupon(matched);
+    return { ok: true, coupon: matched };
   };
 
-  const removePromoCode = () => setPromo(null);
+  const removeCoupon = () => setCoupon(null);
 
-  const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.service.price * item.quantity, 0),
-    [cart]
-  );
-
-  const discount = promo && subtotal > 0 ? Math.min(promo.discount, subtotal) : 0;
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
   const total = Math.max(0, subtotal - discount);
 
-  const login = async (credentials) => {
-    const loggedIn = await authApi.login(credentials);
-    setUser(loggedIn);
-    return loggedIn;
+  const createBooking = async (payload) => {
+    const created = await fixlyApi.createBooking(payload);
+    await refreshBookings();
+    clearCart();
+    return created;
   };
 
-  const register = async (payload) => {
-    const registered = await authApi.register(payload);
-    setUser(registered);
-    return registered;
+  const updateBookingStatus = async (id, status) => {
+    const updated = await fixlyApi.updateBookingStatus(id, status);
+    await refreshBookings();
+    return updated;
   };
 
-  const logout = () => {
-    authApi.logout();
-    setUser(null);
+  const advanceBookingStatus = async (id) => {
+    const updated = await fixlyApi.advanceBookingStatus(id);
+    await refreshBookings();
+    return updated;
+  };
+
+  const assignTechnician = async (bookingId, technicianId, notes) => {
+    const updated = await fixlyApi.assignTechnician(bookingId, technicianId, notes);
+    await refreshBookings();
+    return updated;
+  };
+
+  const submitBookingRating = async (id, stars, comment) => {
+    const updated = await fixlyApi.submitBookingRating(id, stars, comment);
+    await refreshBookings();
+    return updated;
   };
 
   const value = {
+    categories: CATEGORIES,
+    services: SERVICES,
+    technicians: TECHNICIANS,
+    bookings,
+    loadingBookings,
     cart,
-    promo,
+    coupon,
+    city,
     subtotal,
     discount,
     total,
-    categories,
-    services,
-    catalogLoading,
-    catalogError,
-    user,
-    authLoading,
+    setCity,
     addToCart,
-    updateCartQuantity,
+    updateCartQty,
     removeFromCart,
     clearCart,
-    applyPromoCode,
-    removePromoCode,
-    login,
-    register,
-    logout,
+    applyCoupon,
+    removeCoupon,
+    createBooking,
+    updateBookingStatus,
+    advanceBookingStatus,
+    assignTechnician,
+    submitBookingRating,
+    refreshBookings,
   };
 
   return <FixlyContext.Provider value={value}>{children}</FixlyContext.Provider>;
@@ -153,6 +167,8 @@ export function FixlyProvider({ children }) {
 
 export function useFixly() {
   const ctx = useContext(FixlyContext);
-  if (!ctx) throw new Error('useFixly must be used within FixlyProvider');
+  if (!ctx) {
+    throw new Error('useFixly must be used within FixlyProvider');
+  }
   return ctx;
 }

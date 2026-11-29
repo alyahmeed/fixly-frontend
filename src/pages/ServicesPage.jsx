@@ -1,74 +1,59 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  BadgeCheck,
-  CheckCircle2,
-  Home,
-  MessageCircle,
   Search,
-  ShieldCheck,
   ShoppingBag,
-  Snowflake,
-  Tag,
   Trash2,
+  Tag,
+  ArrowLeft,
+  ShieldCheck,
+  CreditCard,
+  UserCheck,
+  MessageCircle,
+  Snowflake,
   Wrench,
   Zap,
-  Refrigerator,
-  X,
+  Cpu,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
+import Layout from '../components/Layout';
 import ServiceCard from '../components/ServiceCard';
 import { useFixly } from '../context/FixlyContext';
 
-const CAT_ICON = {
+const CAT_ICONS = {
   Snowflake,
   Wrench,
   Zap,
-  Refrigerator,
+  Cpu,
+  Sparkles,
 };
 
 export default function ServicesPage() {
-  const { category = 'ac' } = useParams();
+  const { category: paramCategory } = useParams();
   const [searchParams] = useSearchParams();
-  const initialQuery = searchParams.get('q') || '';
+  const navigate = useNavigate();
 
   const {
+    categories,
+    services,
     cart,
-    promo,
+    coupon,
     subtotal,
     discount,
     total,
-    categories,
-    services,
-    catalogLoading,
-    catalogError,
     removeFromCart,
-    applyPromoCode,
-    removePromoCode,
+    applyCoupon,
+    removeCoupon,
   } = useFixly();
 
-  const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [selectedSub, setSelectedSub] = useState('الكل');
-  const [promoInput, setPromoInput] = useState(promo?.code || 'FIX15');
-  const [promoError, setPromoError] = useState('');
+  const activeCategory =
+    categories.find((c) => c.slug === paramCategory) || categories[0];
 
-  useEffect(() => {
-    setSelectedSub('الكل');
-  }, [category]);
-
-  const activeCategory = useMemo(
-    () =>
-      categories.find((c) => c.slug === category) ||
-      categories[0] || {
-        slug: category,
-        name: 'الخدمات',
-        icon: 'Wrench',
-        serviceCount: 0,
-      },
-    [categories, category]
-  );
+  const [query, setQuery] = useState(searchParams.get('q') || '');
+  const [subFilter, setSubFilter] = useState('الكل');
+  const [couponInput, setCouponInput] = useState(coupon?.code || 'FIX15');
+  const [couponFeedback, setCouponFeedback] = useState(null);
 
   const categoryServices = useMemo(
     () => services.filter((s) => s.category === activeCategory.slug),
@@ -76,362 +61,407 @@ export default function ServicesPage() {
   );
 
   const subCategories = useMemo(() => {
-    const subs = Array.from(new Set(categoryServices.map((s) => s.subCategory)));
-    return ['الكل', ...subs];
+    const unique = Array.from(new Set(categoryServices.map((s) => s.subCategory)));
+    return ['الكل', ...unique];
   }, [categoryServices]);
 
   const filteredServices = useMemo(() => {
+    const q = query.trim().toLowerCase();
     return categoryServices.filter((s) => {
-      const matchesSub = selectedSub === 'الكل' || s.subCategory === selectedSub;
-      const q = searchQuery.trim().toLowerCase();
+      const matchesSub = subFilter === 'الكل' || s.subCategory === subFilter;
       const matchesQuery =
         !q ||
         s.title.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q);
+        s.description.toLowerCase().includes(q) ||
+        s.tag.toLowerCase().includes(q);
       return matchesSub && matchesQuery;
     });
-  }, [categoryServices, selectedSub, searchQuery]);
+  }, [categoryServices, subFilter, query]);
 
-  const handleApplyPromo = (e) => {
+  const handleApplyCoupon = (e) => {
     e.preventDefault();
-    const res = applyPromoCode(promoInput);
-    if (!res.ok) {
-      setPromoError('كود الخصم غير صحيح. جرب FIX15');
+    const res = applyCoupon(couponInput);
+    if (res.ok) {
+      setCouponFeedback({ type: 'success', text: `تم تطبيق الكوبون (${res.coupon.code}) بنجاح` });
     } else {
-      setPromoError('');
+      setCouponFeedback({ type: 'error', text: res.message });
     }
   };
 
-  const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
-  const ActiveIcon = CAT_ICON[activeCategory.icon] || Snowflake;
+  const ActiveIcon = CAT_ICONS[activeCategory.icon] || Snowflake;
+  const totalCartItems = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface-muted pb-20 lg:pb-0">
-      <Navbar />
+    <Layout>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Breadcrumb */}
+        <nav className="flex items-center gap-2 text-xs text-slate-500">
+          <Link to="/" className="hover:text-primary font-semibold">
+            الرئيسية
+          </Link>
+          <span>/</span>
+          <span>الخدمات</span>
+          <span>/</span>
+          <span className="text-slate-900 font-bold">{activeCategory.name}</span>
+        </nav>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Compact Header & Breadcrumb */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <nav className="flex items-center gap-2 text-xs text-slate-500 mb-2">
-              <Link to="/" className="inline-flex items-center gap-1 hover:text-primary">
-                <Home className="w-3.5 h-3.5" />
-                <span>الرئيسية</span>
-              </Link>
-              <span>/</span>
-              <span>الخدمات</span>
-              <span>/</span>
-              <span className="font-bold text-slate-900">{activeCategory.name}</span>
-            </nav>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex items-center gap-2.5">
-              <span className="w-10 h-10 rounded-2xl bg-primary text-white inline-flex items-center justify-center shrink-0">
-                <ActiveIcon className="w-5 h-5" />
-              </span>
-              <span>خدمات {activeCategory.name}</span>
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              اختر الخدمة المناسبة وأضفها لطلبك بأسعار ثابتة وواضحة شاملة الكشف وضمان 30 يوماً
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl self-start">
-            <BadgeCheck className="w-4 h-4 shrink-0" />
-            <span>فنيون معتمدون • أسعار محددة مسبقاً</span>
-          </div>
-        </div>
-
-        {/* Category Switcher */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* Category Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {categories.map((cat) => {
-            const Icon = CAT_ICON[cat.icon] || Wrench;
+            const Icon = CAT_ICONS[cat.icon] || Wrench;
             const isActive = cat.slug === activeCategory.slug;
             return (
               <Link
                 key={cat.slug}
                 to={`/services/${cat.slug}`}
-                className={`flex items-center justify-between gap-2 px-4 py-3.5 rounded-2xl text-xs sm:text-sm font-extrabold transition border ${
+                onClick={() => setSubFilter('الكل')}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shrink-0 border transition ${
                   isActive
-                    ? 'bg-primary border-primary text-white shadow-md shadow-primary/20'
-                    : 'bg-white border-slate-200 text-slate-700 hover:border-primary/40'
+                    ? 'bg-primary text-white border-primary shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="w-5 h-5 shrink-0" />
-                  <span>{cat.name}</span>
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] tabular-nums ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {cat.serviceCount}
-                </span>
+                <Icon className="w-4 h-4" />
+                <span>{cat.name}</span>
+                {isActive && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10px] tabular-nums">
+                    {categoryServices.length}
+                  </span>
+                )}
               </Link>
             );
           })}
         </div>
 
         {/* Search & Sub-category Filters */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-1 px-2">
-            <Search className="w-5 h-5 text-slate-400 shrink-0" />
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="flex-1 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder={`ابحث في خدمات ${activeCategory.name}...`}
-              className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              className="w-full bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="p-1 text-slate-400 hover:text-slate-600"
-                aria-label="مسح البحث"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 overflow-x-auto">
             {subCategories.map((sub) => (
               <button
                 key={sub}
                 type="button"
-                onClick={() => setSelectedSub(sub)}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
-                  selectedSub === sub
+                onClick={() => setSubFilter(sub)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition ${
+                  subFilter === sub
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                {sub === 'الكل' ? `الكل (${categoryServices.length})` : sub}
+                {sub}
               </button>
             ))}
           </div>
         </div>
 
-        {/* 2-Column Layout: Large Service Cards + Sticky Summary */}
+        {/* Main 2-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Large Service Cards List */}
-          <div className="lg:col-span-8 space-y-5">
-            {catalogError && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-2xl">
-                {catalogError}
+          {/* Main Services Area (8 cols) */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Category Hero Banner */}
+            <div className="rounded-2xl bg-gradient-to-l from-primary to-blue-700 text-white p-6 sm:p-7 relative overflow-hidden shadow-md">
+              <div className="relative z-10 max-w-xl space-y-3">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{activeCategory.badge || 'خدمة معتمدة'}</span>
+                </span>
+                <h1 className="text-xl sm:text-2xl font-extrabold">
+                  {activeCategory.heroTitle}
+                </h1>
+                <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
+                  {activeCategory.heroSubtitle}
+                </p>
+                <div className="flex flex-wrap items-center gap-4 pt-2 text-xs font-semibold text-blue-50">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                    فنيون معتمدون ومفحوصون
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-amber-300" />
+                    ضمان شامل 30 يوماً
+                  </span>
+                </div>
               </div>
-            )}
-            {catalogLoading ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="h-56 rounded-3xl bg-white border border-slate-100 animate-pulse" />
+              <ActiveIcon className="hidden sm:block absolute left-6 bottom-4 w-32 h-32 text-white/10" />
+            </div>
+
+            {/* Services Grid Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  باقات الصيانة والإصلاح الفوري
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold tabular-nums">
+                  {filteredServices.length} خدمات
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                أسعار شفافة محددة مسبقاً شاملة الكشف
+              </p>
+            </div>
+
+            {/* Services Cards */}
+            {filteredServices.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {filteredServices.map((service) => (
+                  <ServiceCard key={service.id} service={service} />
                 ))}
               </div>
-            ) : filteredServices.length === 0 ? (
-              <div className="bg-white rounded-3xl border border-slate-100 p-12 text-center space-y-3">
-                <p className="text-base font-bold text-slate-800">
+            ) : (
+              <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-2">
+                <p className="text-sm font-bold text-slate-800">
                   لا توجد خدمات مطابقة لبحثك حالياً
                 </p>
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchQuery('');
-                    setSelectedSub('الكل');
+                    setQuery('');
+                    setSubFilter('الكل');
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-bold"
+                  className="text-xs font-bold text-primary hover:underline"
                 >
                   عرض جميع خدمات {activeCategory.name}
                 </button>
               </div>
-            ) : (
-              <div className="space-y-5">
-                {filteredServices.map((service) => (
-                  <ServiceCard key={service.id} service={service} variant="large" />
+            )}
+
+            {/* Guarantee Strip */}
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-primary" />
+                <span>كيف تضمن فيكسلي راحتك أثناء تنفيذ الخدمة؟</span>
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {[
+                  {
+                    num: '1',
+                    title: 'حماية تامة لمنزلك',
+                    desc: 'استخدام أغطية حماية وأدوات مخصصة للحفاظ على نظافة الأثاث والجدران.',
+                  },
+                  {
+                    num: '2',
+                    title: 'فحص ومعايرة دقيقة',
+                    desc: 'اختبار كفاءة الجهاز بالأدوات الرقمية قبل وبعد إتمام الصيانة.',
+                  },
+                  {
+                    num: '3',
+                    title: 'ضمان 30 يوماً معتمد',
+                    desc: 'إذا تكرر العطل خلال شهر، نرسل الفني لإعادة الفحص والإصلاح مجاناً.',
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.num}
+                    className="bg-slate-50 rounded-xl p-3.5 border border-slate-100"
+                  >
+                    <span className="inline-flex w-6 h-6 rounded-md bg-primary-subtle text-primary text-xs font-extrabold items-center justify-center mb-2 tabular-nums">
+                      {item.num}
+                    </span>
+                    <h4 className="text-xs font-bold text-slate-900 mb-1">
+                      {item.title}
+                    </h4>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
                 ))}
               </div>
-            )}
+            </div>
           </div>
 
-          {/* Sticky Order Summary Sidebar */}
-          <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
-            <div className="bg-white rounded-3xl border border-slate-100 p-5 sm:p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          {/* Sticky Order Summary Sidebar (4 cols) */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <ShoppingBag className="w-5 h-5 text-primary" />
-                  <h2 className="text-base font-extrabold text-slate-900">ملخص الطلب</h2>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    ملخص الطلب
+                  </h3>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-primary-subtle text-primary text-xs font-bold tabular-nums">
-                  {totalItems} خدمات مختارة
+                  {totalCartItems} خدمات مختارة
                 </span>
               </div>
 
               {cart.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-6">
-                  لم تختر أي خدمة بعد. اضغط «إضافة للطلب» على الخدمة المطلوبة.
-                </p>
+                <div className="py-8 text-center space-y-2">
+                  <p className="text-xs font-semibold text-slate-500">
+                    لم تقم بإضافة أي خدمات بعد
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    اضغط على «إضافة للطلب» في أي خدمة للبدء
+                  </p>
+                </div>
               ) : (
-                <div className="space-y-3 max-h-60 overflow-y-auto pl-1">
-                  {cart.map(({ service, quantity }) => (
-                    <div
-                      key={service.id}
-                      className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 last:border-b-0"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                          {service.title}
-                        </p>
-                        <p className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                          الكمية: {quantity} • {service.price} ج.م / للوحدة
-                        </p>
+                <>
+                  <div className="space-y-3 max-h-64 overflow-y-auto pl-1">
+                    {cart.map((item) => (
+                      <div
+                        key={item.serviceId}
+                        className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 last:border-0 last:pb-0"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 leading-snug">
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                            الكمية: {item.quantity} • {item.price} ج.م / وحدة
+                          </p>
+                        </div>
+                        <div className="text-left shrink-0">
+                          <p className="text-xs font-extrabold text-slate-900 tabular-nums">
+                            {item.price * item.quantity} ج.م
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(item.serviceId)}
+                            className="inline-flex items-center gap-1 text-[11px] text-rose-500 hover:text-rose-700 mt-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>حذف</span>
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-left shrink-0">
-                        <p className="text-sm font-extrabold text-slate-900 tabular-nums">
-                          {service.price * quantity} ج.م
-                        </p>
+                    ))}
+                  </div>
+
+                  {/* Coupon Input */}
+                  <form onSubmit={handleApplyCoupon} className="space-y-2 pt-2 border-t border-slate-100">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      كوبون الخصم أو العرض الخاص (جرّب FIX15)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value)}
+                        placeholder="أدخل الكود..."
+                        className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-primary"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
+                      >
+                        تطبيق
+                      </button>
+                    </div>
+                    {coupon && (
+                      <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-emerald-700">
+                        <span className="flex items-center gap-1">
+                          <Tag className="w-3.5 h-3.5" />
+                          تم تطبيق الكوبون ({coupon.code}) بنجاح
+                        </span>
                         <button
                           type="button"
-                          onClick={() => removeFromCart(service.id)}
-                          className="text-[11px] text-rose-500 hover:text-rose-600 inline-flex items-center gap-1 mt-0.5"
+                          onClick={removeCoupon}
+                          className="text-rose-600 hover:underline"
                         >
-                          <Trash2 className="w-3 h-3" />
-                          <span>حذف</span>
+                          إزالة
                         </button>
                       </div>
+                    )}
+                    {couponFeedback && couponFeedback.type === 'error' && (
+                      <p className="text-[11px] text-rose-600 font-semibold">
+                        {couponFeedback.text}
+                      </p>
+                    )}
+                  </form>
+
+                  {/* Totals */}
+                  <div className="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>المجموع الفرعي للخدمات</span>
+                      <span className="font-bold tabular-nums">{subtotal} ج.م</span>
                     </div>
-                  ))}
-                </div>
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>رسوم الفحص وانتقال الفني</span>
+                      <span className="font-bold text-emerald-600">مجاناً (مع الطلب)</span>
+                    </div>
+                    {discount > 0 && (
+                      <div className="flex items-center justify-between text-accent font-bold">
+                        <span>خصم الكوبون الترويجي</span>
+                        <span className="tabular-nums">-{discount} ج.م</span>
+                      </div>
+                    )}
+                    <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-extrabold text-slate-900">
+                          الإجمالي النهائي
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          شامل الضريبة وضمان 30 يوماً
+                        </p>
+                      </div>
+                      <p className="text-xl font-black text-primary tabular-nums">
+                        {total} <span className="text-xs font-bold">ج.م</span>
+                      </p>
+                    </div>
+                  </div>
+                </>
               )}
 
-              {/* Promo Code */}
-              <form onSubmit={handleApplyPromo} className="space-y-2 pt-1">
-                <label className="block text-xs font-semibold text-slate-500">
-                  كوبون الخصم أو العرض الخاص
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder="FIX15"
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800 uppercase focus:outline-none focus:border-primary"
-                    dir="ltr"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition"
-                  >
-                    تطبيق
-                  </button>
-                </div>
-                {promoError && <p className="text-[11px] text-rose-600">{promoError}</p>}
-                {promo && (
-                  <div className="flex items-center justify-between bg-emerald-50 text-emerald-700 px-3 py-2 rounded-xl text-xs font-bold">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5" />
-                      تم تطبيق الكوبون ({promo.code})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={removePromoCode}
-                      className="text-emerald-800 underline text-[11px]"
-                    >
-                      إزالة
-                    </button>
-                  </div>
-                )}
-              </form>
-
-              {/* Totals */}
-              <div className="space-y-2 pt-3 border-t border-slate-100 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>المجموع الفرعي للخدمات</span>
-                  <span className="font-bold tabular-nums">{subtotal} ج.م</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>رسوم الفحص وانتقال الفني</span>
-                  <span className="font-bold text-emerald-600">مجاناً (مع الطلب)</span>
-                </div>
-                {discount > 0 && (
-                  <div className="flex justify-between text-emerald-600 font-bold">
-                    <span>خصم الكوبون الترويجي</span>
-                    <span className="tabular-nums">-{discount} ج.م</span>
-                  </div>
-                )}
-                <div className="flex items-baseline justify-between pt-3 border-t border-slate-100">
-                  <div>
-                    <span className="text-sm font-extrabold text-slate-900">الإجمالي النهائي</span>
-                    <span className="block text-[11px] text-slate-400">شامل الضريبة وضمان 30 يوم</span>
-                  </div>
-                  <div className="text-left">
-                    <span className="text-2xl font-black text-primary tabular-nums">{total}</span>
-                    <span className="text-xs font-bold text-primary mr-1">ج.م</span>
-                  </div>
-                </div>
-              </div>
-
-              <Link
-                to="/booking"
-                className={`w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-2xl font-extrabold text-sm transition shadow-md ${
-                  cart.length === 0
-                    ? 'bg-slate-200 text-slate-400 pointer-events-none'
-                    : 'bg-primary hover:bg-primary-hover text-white shadow-primary/25'
-                }`}
+              <button
+                type="button"
+                disabled={cart.length === 0}
+                onClick={() => navigate('/booking')}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-extrabold shadow-sm transition"
               >
                 <span>متابعة للحجز واختيار الموعد</span>
                 <ArrowLeft className="w-4 h-4" />
-              </Link>
+              </button>
 
-              <ul className="space-y-2 pt-2 text-[11px] text-slate-500">
-                <li className="flex items-center gap-2">
+              {/* Assurance Points */}
+              <div className="space-y-2 pt-2 text-[11px] text-slate-500">
+                <p className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-accent shrink-0" />
-                  <span>ضمان ذهبي 30 يوم: صيانة مجانية إذا تكررت المشكلة</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
+                  <span>ضمان ذهبي 30 يوماً: صيانة مجانية إذا تكررت المشكلة</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-primary shrink-0" />
                   <span>دفع آمن ومرن: ادفع نقداً أو بالبطاقة بعد إتمام العمل</span>
-                </li>
-              </ul>
+                </p>
+                <p className="flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>فحص أمني: جميع الفنيين خاضعون للفحص المهني والأمني</span>
+                </p>
+              </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-100 p-4 flex items-center justify-between gap-3">
+            {/* Quick Consultation */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
                   <MessageCircle className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-extrabold text-slate-900">استشارة فنية فورية؟</p>
-                  <p className="text-[11px] text-slate-400">فريقنا متاح لمساعدتك في اختيار الخدمة</p>
+                  <p className="text-xs font-bold text-slate-900">
+                    استشارة فنية فورية؟
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    فريقنا متاح لمساعدتك في اختيار الخدمة
+                  </p>
                 </div>
               </div>
               <a
-                href="tel:800123"
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-primary hover:bg-primary-subtle transition"
+                href="tel:FIXLY-800-123"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-primary"
               >
-                اتصال
+                اتصل بنا
               </a>
             </div>
           </aside>
         </div>
-      </main>
-
-      {/* Mobile Sticky Bottom Bar */}
-      {cart.length > 0 && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-4 py-3 flex items-center justify-between gap-3 shadow-lg">
-          <div>
-            <p className="text-[11px] text-slate-500 tabular-nums">{totalItems} خدمات مختارة</p>
-            <p className="text-base font-black text-primary tabular-nums">{total} ج.م</p>
-          </div>
-          <Link
-            to="/booking"
-            className="inline-flex items-center gap-2 bg-primary text-white text-sm font-extrabold px-5 py-3 rounded-xl shadow-sm"
-          >
-            <span>متابعة للحجز</span>
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-        </div>
-      )}
-
-      <Footer />
-    </div>
+      </div>
+    </Layout>
   );
 }

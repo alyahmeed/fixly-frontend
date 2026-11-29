@@ -1,271 +1,170 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  Calendar,
   CheckCircle2,
-  FileText,
-  Loader2,
+  Calendar,
   MapPin,
-  Phone,
+  ArrowLeft,
   ShieldCheck,
-  Star,
-  UserCheck,
-  XCircle,
+  Receipt,
+  Wrench,
 } from 'lucide-react';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
+import Layout from '../components/Layout';
 import StatusStepper from '../components/StatusStepper';
-import RatingForm from '../components/RatingForm';
-import { bookingsApi } from '../services/bookingsApi';
-import { useFixly } from '../context/FixlyContext';
+import { fixlyApi } from '../services/api';
 
 export default function ConfirmationPage() {
   const { id } = useParams();
-  const { user } = useFixly();
-
-  const [order, setOrder] = useState(null);
+  const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
-    async function loadOrder() {
-      setLoading(true);
-      setError('');
-      try {
-        const fetched = await bookingsApi.getBookingById(id);
-        if (active) setOrder(fetched);
-      } catch (err) {
-        if (active) setError(err.message || 'تعذر تحميل تفاصيل الطلب');
-      } finally {
-        if (active) setLoading(false);
+    fixlyApi.getBookingById(id).then((data) => {
+      if (active) {
+        setBooking(data);
+        setLoading(false);
       }
-    }
-    loadOrder();
+    });
     return () => {
       active = false;
     };
   }, [id]);
 
-  const handleCancel = async () => {
-    if (!order || actionLoading) return;
-    setActionLoading(true);
-    try {
-      const updated = await bookingsApi.cancelBooking(order._id);
-      setOrder((prev) => ({ ...prev, status: updated.status, stepTimestamps: updated.stepTimestamps }));
-    } catch (err) {
-      setError(err.message || 'تعذر إلغاء الطلب');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleReviewSubmit = async (stars, comment) => {
-    const review = await bookingsApi.createReview(order._id, { stars, comment });
-    setOrder((prev) => ({ ...prev, review }));
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col bg-surface-muted">
-        <Navbar />
-        <main className="flex-1 flex items-center justify-center py-16">
-          <div className="flex flex-col items-center gap-3 text-slate-600">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            <p className="text-sm font-bold">جاري تحميل تفاصيل الطلب...</p>
-          </div>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  if (error || !order) {
-    return (
-      <div className="min-h-screen flex flex-col bg-surface-muted">
-        <Navbar />
-        <main className="flex-1 max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
-          <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-5 py-4 rounded-2xl">
-            {error || 'الطلب غير موجود'}
-          </div>
-          <Link to="/my-orders" className="inline-block bg-primary text-white px-6 py-3 rounded-xl font-bold text-sm">
-            العودة إلى طلباتي
-          </Link>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
-  const assignedTech = order.technician || null;
-  const isCompleted = order.status === 'completed';
-  const canCancel = user?.role === 'customer' && ['pending', 'assigned'].includes(order.status);
-  const title = order.services?.map((s) => s.name).join(' + ') || 'طلب صيانة';
-
   return (
-    <div className="min-h-screen flex flex-col bg-surface-muted">
-      <Navbar />
-
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-sm">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex items-start gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-8 h-8" />
+    <Layout>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+        {loading ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+            جاري تحميل تفاصيل التأكيد...
+          </div>
+        ) : !booking ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+            <h1 className="text-xl font-extrabold text-slate-900">
+              لم يتم العثور على الطلب
+            </h1>
+            <Link
+              to="/my-orders"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold"
+            >
+              <span>الانتقال إلى طلباتي</span>
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* Success Header Card */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 text-center space-y-4 shadow-sm">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-9 h-9" />
               </div>
-              <div>
-                <span className="inline-block px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold mb-2">
-                  تم تسجيل الطلب بنجاح
+
+              <div className="space-y-1.5">
+                <span className="inline-block px-3 py-1 rounded-full bg-primary-subtle text-primary text-xs font-bold">
+                  تم الاستلام بنجاح
                 </span>
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-                  طلب رقم <span className="text-primary tabular-nums" dir="ltr">#{order.orderNumber}</span>
+                  تم تأكيد استلام طلبك{' '}
+                  <span className="text-primary tabular-nums">#{booking.id}</span>
                 </h1>
-                <p className="text-sm text-slate-500 mt-1">{title}</p>
+                <p className="text-sm text-slate-500 max-w-lg mx-auto">
+                  سيتم تعيين أقرب فني معتمد لطلبك وإرسال بياناته وتنبيهات الوصول فوراً.
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 text-right">
+                <StatusStepper
+                  currentStatus={booking.status}
+                  timestamps={booking.statusTimestamps}
+                />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {canCancel && (
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  onClick={handleCancel}
-                  className="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl transition"
-                >
-                  <XCircle className="w-4 h-4" />
-                  <span>إلغاء الطلب</span>
-                </button>
-              )}
-              <Link
-                to="/my-orders"
-                className="inline-flex items-center gap-2 bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-xl transition"
-              >
-                <span>الانتقال إلى طلباتي</span>
-                <ArrowLeft className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6 pt-6 border-t border-slate-100 text-xs">
-            <div className="flex items-center gap-2.5 text-slate-600">
-              <Calendar className="w-4 h-4 text-primary shrink-0" />
-              <span>
-                <strong className="text-slate-900">الموعد:</strong> {order.date} • {order.timeSlot}
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5 text-slate-600">
-              <MapPin className="w-4 h-4 text-primary shrink-0" />
-              <span className="truncate">
-                <strong className="text-slate-900">العنوان:</strong> {order.address}
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5 text-slate-600">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                <strong className="text-slate-900">الضمان:</strong> 30 يوم من فيكسلي
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-          <StatusStepper currentStatus={order.status} stepTimestamps={order.stepTimestamps} />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-6 space-y-5">
-            <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-              <h2 className="text-base font-extrabold text-slate-900 mb-4 flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-primary" />
-                <span>بيانات الفني المختص</span>
-              </h2>
-
-              {assignedTech ? (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-muted rounded-2xl p-4">
-                  <div>
-                    <p className="text-base font-extrabold text-slate-900">{assignedTech.name}</p>
-                    <p className="text-xs text-slate-500">{assignedTech.specialty || 'فني معتمد'}</p>
-                    <div className="flex items-center gap-1 text-xs font-bold text-amber-600 mt-1 tabular-nums">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      <span>{assignedTech.rating || 4.9}</span>
-                    </div>
-                  </div>
-                  <a
-                    href={`tel:${assignedTech.phone}`}
-                    className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-primary text-primary text-xs font-bold px-4 py-2.5 rounded-xl transition"
-                  >
-                    <Phone className="w-4 h-4" />
-                    <span>اتصال</span>
-                  </a>
-                </div>
-              ) : (
-                <div className="bg-primary-subtle/60 border border-primary/15 rounded-2xl p-5 space-y-2">
-                  <p className="text-sm font-bold text-slate-900">
-                    جاري ترشيح وتعيين أقرب فني معتمد لموقعك...
-                  </p>
-                  <p className="text-xs text-slate-600">
-                    سيقوم فريق العمليات بتعيين الفني المناسب وإشعارك فور تأكيد التعيين.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {isCompleted && user?.role === 'customer' && (
-              <RatingForm
-                existingRating={order.review}
-                onSubmit={handleReviewSubmit}
-              />
-            )}
-          </div>
-
-          <div className="lg:col-span-6">
-            <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-primary" />
-                  <span>تفاصيل الفاتورة</span>
+            {/* Details Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  <span>تفاصيل الموعد والعنوان</span>
                 </h2>
-                <span className="text-xs font-bold text-slate-400 tabular-nums" dir="ltr">
-                  #{order.orderNumber}
-                </span>
+                <div className="space-y-2 text-xs text-slate-600">
+                  <p>
+                    <strong className="text-slate-900">تاريخ الزيارة:</strong>{' '}
+                    {booking.scheduledDate} ({booking.scheduledDayLabel})
+                  </p>
+                  <p>
+                    <strong className="text-slate-900">الفترة الزمنية:</strong>{' '}
+                    {booking.scheduledSlot}
+                  </p>
+                  <p className="flex items-start gap-1.5">
+                    <MapPin className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                    <span>
+                      {booking.customer?.city}، {booking.customer?.district} —{' '}
+                      {booking.customer?.street} ({booking.customer?.building})
+                    </span>
+                  </p>
+                </div>
               </div>
 
-              <div className="space-y-3 text-sm">
-                {(order.services || []).map((item, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-3">
-                    <span className="text-slate-700">
-                      {item.name} {item.quantity > 1 ? `× ${item.quantity}` : ''}
-                    </span>
-                    <span className="font-bold text-slate-900 tabular-nums">
-                      {item.price * item.quantity} ج.م
-                    </span>
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-primary" />
+                  <span>ملخص الخدمات والفاتورة</span>
+                </h2>
+                <div className="space-y-2 text-xs">
+                  {booking.items.map((item, i) => (
+                    <div
+                      key={`${item.serviceId}-${i}`}
+                      className="flex items-center justify-between text-slate-700"
+                    >
+                      <span>
+                        {item.title} {item.quantity > 1 ? `× ${item.quantity}` : ''}
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {item.price * item.quantity} ج.م
+                      </span>
+                    </div>
+                  ))}
+                  {booking.discount > 0 && (
+                    <div className="flex items-center justify-between text-accent font-bold">
+                      <span>خصم كوبون {booking.couponCode}</span>
+                      <span className="tabular-nums">-{booking.discount} ج.م</span>
+                    </div>
+                  )}
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-sm font-extrabold text-slate-900">
+                    <span>الإجمالي المستحق ({booking.paymentLabel})</span>
+                    <span className="text-primary tabular-nums">{booking.total} ج.م</span>
                   </div>
-                ))}
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>رسوم الانتقال والفحص</span>
-                  <span className="font-bold text-primary">مجاناً</span>
                 </div>
-              </div>
-
-              <div className="bg-surface-muted rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-extrabold text-slate-900">
-                    {isCompleted ? 'الإجمالي النهائي المدفوع' : 'الإجمالي المستحق'}
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {order.paymentMethod === 'card' ? 'بطاقة إلكترونية / ميزة' : 'نقداً بعد إتمام الخدمة'}
-                  </p>
-                </div>
-                <span className="text-2xl font-black text-primary tabular-nums">{order.total} ج.م</span>
               </div>
             </div>
-          </div>
-        </div>
-      </main>
 
-      <Footer />
-    </div>
+            {/* Next Actions */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2 text-xs text-slate-600 font-semibold">
+                <ShieldCheck className="w-5 h-5 text-primary shrink-0" />
+                <span>يمكنك متابعة حالة الطلب خطوة بخطوة أو تجربة تعيين الفني من لوحة الإدارة.</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  to="/admin/orders"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition"
+                >
+                  <Wrench className="w-4 h-4 text-primary" />
+                  <span>لوحة الإدارة (تعيين فني)</span>
+                </Link>
+                <Link
+                  to="/my-orders"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-extrabold shadow-sm transition"
+                >
+                  <span>تتبع الطلب الآن</span>
+                  <ArrowLeft className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </Layout>
   );
 }

@@ -9,6 +9,7 @@ import MyOrdersPage from './pages/MyOrdersPage';
 import AdminOrdersPage from './pages/AdminOrdersPage';
 import TechnicianPage from './pages/TechnicianPage';
 import AuthPage from './pages/AuthPage';
+import NotFoundPage from './pages/NotFoundPage';
 
 export default function App() {
   return (
@@ -62,7 +63,7 @@ export default function App() {
             }
           />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
     </FixlyProvider>
