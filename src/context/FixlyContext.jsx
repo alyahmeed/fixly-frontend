@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { fixlyApi } from '../services/api';
+import { authApi } from '../services/authApi';
 import { CATEGORIES } from '../data/categories';
 import { SERVICES } from '../data/services';
 import { TECHNICIANS } from '../data/technicians';
@@ -12,11 +13,51 @@ const VALID_COUPONS = {
 };
 
 export function FixlyProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [cart, setCart] = useState(() => fixlyApi.getCart());
   const [coupon, setCoupon] = useState(() => fixlyApi.getCoupon());
   const [city, setCityState] = useState(() => fixlyApi.getCity());
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
+  const [catalogLoading] = useState(false);
+  const [catalogError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreSession() {
+      try {
+        const currentUser = await authApi.me();
+        if (active) setUser(currentUser);
+      } catch {
+        authApi.logout();
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    }
+    restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const login = async ({ email, password }) => {
+    const loggedInUser = await authApi.login({ email, password });
+    setUser(loggedInUser);
+    return loggedInUser;
+  };
+
+  const register = async (payload) => {
+    const registeredUser = await authApi.register(payload);
+    setUser(registeredUser);
+    return registeredUser;
+  };
+
+  const logout = () => {
+    authApi.logout();
+    setUser(null);
+  };
 
   const refreshBookings = useCallback(async () => {
     setLoadingBookings(true);
@@ -136,9 +177,16 @@ export function FixlyProvider({ children }) {
   };
 
   const value = {
+    user,
+    authLoading,
+    login,
+    register,
+    logout,
     categories: CATEGORIES,
     services: SERVICES,
     technicians: TECHNICIANS,
+    catalogLoading,
+    catalogError,
     bookings,
     loadingBookings,
     cart,
